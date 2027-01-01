@@ -60,6 +60,8 @@ import { Pages } from "./Pages";
 import { useEngagement, formatCountdown } from "./engagement";
 import { useFeeds } from "./useFeeds";
 import { warmOffline } from "@/lib/device";
+import { localApp, windowsApp, pagesApp, statusLabel } from "@/lib/platform";
+import { InstallShortcut } from "./Install";
 
 const pages = Object.keys(icons) as Page[];
 const startPage = (p: string | null): Page =>
@@ -184,7 +186,7 @@ function Sidebar({ drawer, hide }: { drawer: boolean; hide: () => void }) {
               <strong>{name || "My planner"}</strong>
               <small className={"s-" + status.split(" ")[0]}>
                 <StatusIcon status={status} />
-                {status}
+                {statusLabel(status)}
               </small>
             </span>
             <ChevronDown size={16} />
@@ -242,6 +244,7 @@ function TopBar({
         )}
       </div>
       <div className="tools-right">
+        {pagesApp && <InstallShortcut />}
         {timer && page !== "Focus" && (
           <button onClick={() => go("Focus")} className="timer-link">
             <Timer size={18} />
@@ -564,7 +567,8 @@ export default function Planner({ person }: { person: Person }) {
           const found = store.current(params.get("item")!);
           if (found) edit(found, shown);
         }
-        if (location.search) window.history.replaceState(null, "", "/");
+        if (location.search)
+          window.history.replaceState(null, "", pagesApp ? location.pathname : "/");
         try {
           setCollapsed(localStorage.getItem("daymark.mini") === "yes");
         } catch {}
@@ -583,9 +587,10 @@ export default function Planner({ person }: { person: Person }) {
     };
   }, [ready, date, now.date, create, page, layer, edit, store]);
   useEffect(() => {
-    if (!("serviceWorker" in navigator) || process.env.NODE_ENV !== "production") return;
+    if (windowsApp || !("serviceWorker" in navigator) || process.env.NODE_ENV !== "production")
+      return;
     try {
-      if (navigator.onLine)
+      if (!localApp && navigator.onLine)
         void warmOffline(localStorage.getItem(store.storageKey + ".offline") === "yes");
     } catch {
       // Keep the authenticated online experience even without local storage.
@@ -601,6 +606,19 @@ export default function Planner({ person }: { person: Person }) {
     navigator.serviceWorker.addEventListener("message", jump);
     return () => navigator.serviceWorker.removeEventListener("message", jump);
   }, [store, go, edit]);
+  useEffect(() => {
+    if (!windowsApp) return;
+    const addFromDesktop = (event: Event) => {
+      const at = (event as CustomEvent).detail;
+      if (layer) {
+        notify("Finish the current dialog before adding a task.");
+        return;
+      }
+      if (isDate(at)) create("task", at);
+    };
+    window.addEventListener("daymark:task", addFromDesktop);
+    return () => window.removeEventListener("daymark:task", addFromDesktop);
+  }, [create, layer, notify]);
   useEffect(() => {
     function keys(e: KeyboardEvent) {
       if (e.defaultPrevented || e.isComposing || layer) return;
@@ -717,7 +735,10 @@ export default function Planner({ person }: { person: Person }) {
               <button
                 onClick={
                   status === "Sign in again"
-                    ? () => location.assign(new URL("/signin-with-chatgpt?return_to=/", location.origin).href)
+                    ? () =>
+                        location.assign(
+                          new URL("/signin-with-chatgpt?return_to=/", location.origin).href,
+                        )
                     : store.sync
                 }
                 className="sync-warning"

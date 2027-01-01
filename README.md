@@ -2,7 +2,20 @@
 
 A daily planner for school, work and everything in between. Put a study block around a shift, see when to leave, and check a habit off right on your desktop.
 
-[Run locally](#run-locally) · [Planner guide](daymark/README.md) · [Wallpaper Engine setup](desktop/README.md) · [Phone preview](docs/phone.png) · [Calendar preview](docs/calendar.png)
+**[Download for Windows](https://github.com/kdgralpine/daymark-2027/releases/latest/download/Daymark-2027-Setup-x64.exe)**  ·  **[Open the web app](https://kdgralpine.github.io/daymark-2027/)**  ·  [Latest release](https://github.com/kdgralpine/daymark-2027/releases/latest)
+
+## Install Daymark
+
+| Your device | Start here |
+| --- | --- |
+| Windows 10 or 11, x64 | [Download the installer](https://github.com/kdgralpine/daymark-2027/releases/latest/download/Daymark-2027-Setup-x64.exe) or [extract the Windows ZIP](https://github.com/kdgralpine/daymark-2027/releases/latest/download/Daymark-2027-Windows-x64.zip). Live calendar feeds and Wallpaper Engine support are built in. |
+| iPhone or iPad | [Open in Safari](https://kdgralpine.github.io/daymark-2027/?setup=devices) and tap **Share → Add to Home Screen**. |
+| Mac | [Open in Safari](https://kdgralpine.github.io/daymark-2027/) and choose **File → Add to Dock** on macOS Sonoma or later. |
+| Android, Linux or another browser | [Open Daymark](https://kdgralpine.github.io/daymark-2027/) and use the **Install** button where supported. |
+
+**No account or build tools required.** Each device keeps its own plan. Use **Settings → Backup & restore** to transfer entries. The web app works offline after setup and imports calendar files. The Windows build is unsigned and may display an unknown-publisher warning.
+
+[Installation and checksums](docs/install.md) · [Planner guide](daymark/README.md) · [Set up the wallpaper](docs/install.md#wallpaper-engine) · [Phone preview](docs/phone.png) · [Calendar preview](docs/calendar.png)
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/today-dark.png">
@@ -10,6 +23,8 @@ A daily planner for school, work and everything in between. Put a study block ar
 </picture>
 
 ## Run locally
+
+This section is for developers. For everyday use, choose one of the [downloads above](#install-daymark).
 
 Use Node.js 22.13 or newer and npm. Node 24 was used for the Windows build.
 
@@ -36,7 +51,7 @@ Open [Daymark on this computer](http://127.0.0.1:5173). The sample planner runs 
 
 ## The Windows desktop
 
-[Daymark Link](desktop/README.md) connects the planner to an interactive Wallpaper Engine landscape. Switch between your schedule, tasks and habits, start a focus timer, or click the lake to send a ripple across the water. Titles stay hidden until you select **Reveal**. The default reveal lasts 30 seconds.
+The [Windows download](docs/install.md#wallpaper-engine) includes an optional interactive Wallpaper Engine landscape. Choose **Connections → Wallpaper Engine → Enable wallpaper**, then select your display in Wallpaper Engine. Switch between your schedule, tasks and habits, start a focus timer, or click the lake to send a ripple across the water. Titles stay hidden until you select **Reveal**. The default reveal lasts 30 seconds.
 
 ![Daymark Alpine Lake at night, with the schedule hidden behind generic labels and a focus timer beside an aurora-lit lake](docs/alpine-night.png)
 
@@ -45,13 +60,14 @@ Open [Daymark on this computer](http://127.0.0.1:5173). The sample planner runs 
 ## Inside the repository
 
 - [daymark](daymark/) contains the TypeScript and React app, vinext and Cloudflare Worker setup, D1 migrations, calendar adapters, MCP routes and tests.
-- [desktop](desktop/) contains the Wallpaper Engine project, Windows .NET companion, setup scripts and isolated wallpaper tests.
+- [distribution](distribution/) packages the offline web app and the Windows installer. It includes the local SQLite adapter and the built-in wallpaper connection.
+- [desktop](desktop/) contains the Wallpaper Engine project, the separate .NET companion for private deployments, setup scripts and isolated wallpaper tests.
 - [docs](docs/) contains screenshots made with sample data.
 
 The source includes no linked calendars, deployed account, service credentials or personal records. Use synthetic data for demos. Keep calendar URLs, backups, Windows profiles and the running wallpaper folder private. A local preview simulates a test identity and must stay on your machine.
 
 ## Verification
 
-From `daymark/` run `npm test`, `npm run typecheck`, `npm run lint` and `npm run build`. The [planner guide](daymark/README.md#run-and-test-the-source) covers browser and layout tests. The [desktop guide](desktop/README.md#verify-the-desktop) covers the Windows build and wallpaper checks.
+From `daymark/` run `npm test`, `npm run typecheck`, `npm run lint` and `npm run build`. The [planner guide](daymark/README.md#run-and-test-the-source) covers browser and layout tests. The [release build guide](distribution/README.md) covers Windows packaging and GitHub Pages. The [desktop guide](desktop/README.md#verify-the-desktop) covers the standalone wallpaper checks.
 
 Font, icon and vendored code notices are kept alongside their assets in [daymark/public](daymark/public/), [desktop/wallpaper/assets](desktop/wallpaper/assets/), [daymark/vendor](daymark/vendor/) and [daymark/scripts/vite](daymark/scripts/vite/).

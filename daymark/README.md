@@ -1,5 +1,9 @@
 # Daymark · 2027
 
+**[Get the Windows app](https://github.com/kdgralpine/daymark-2027/releases/latest) · [Open the web app](https://kdgralpine.github.io/daymark-2027/) · [Installation guide](../docs/install.md)**
+
+The public downloads keep separate local plans. This guide also describes features of the private hosted deployment, including account sync and MCP tools.
+
 A private planner for phone, tablet and desktop with a Calendar handoff for Apple Watch. For a browser-only preview, follow the [quick start](../README.md#run-locally). With a private hosted deployment, open your own site on each device with the same account. The planner uses a single home time zone across devices. Review it in **Settings** before importing anything.
 
 ## Start here

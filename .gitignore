@@ -8,6 +8,8 @@
 *.pfx
 *.key
 *.dpapi
+calendar-key.bin
+*.blockmap
 *.ics
 *.vcs
 *.sqlite*

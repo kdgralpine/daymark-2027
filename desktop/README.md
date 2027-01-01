@@ -1,5 +1,7 @@
 # Daymark for Wallpaper Engine
 
+**Using the Windows download?** Follow [the bundled wallpaper setup](../docs/install.md#wallpaper-engine). Daymark for Windows includes the connection. This page covers the separate developer companion for the hosted planner.
+
 An interactive Windows wallpaper with two lake scenes, a weekly strip, a focus timer and controls for tasks and habits. The clock and artwork work on their own. To view a plan or check things off, pair Daymark Link with your own planner.
 
 ![Daymark in daylight, with the clock and calendar beside an alpine lake](../docs/alpine-day.png)

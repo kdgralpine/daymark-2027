@@ -1,3 +1,4 @@
+import { pagesApp, windowsApp } from "./platform";
 import { starter } from "./starter";
 import {
   entrySchema,
@@ -74,7 +75,7 @@ export class PlannerStore {
   tick: ReturnType<typeof setInterval> | null = null;
   constructor(person: Person) {
     this.user = person;
-    this.storageKey = "daymark.v3." + (person?.id ?? "local");
+    this.storageKey = "daymark.v3." + (pagesApp ? "github-2027" : (person?.id ?? "local"));
   }
   subscribe = (listener: () => void) => {
     this.listeners.add(listener);
@@ -85,21 +86,41 @@ export class PlannerStore {
   get = () => this.snapshot;
   current = (id: string) =>
     this.data.pending[id] ? this.data.pending[id].value : this.data.records[id]?.value || null;
-  emit = (status: Status, message = "", changed = true) => {
+  emit = (status: Status, message = "", changed = true, persist = true) => {
     let entries = this.snapshot.entries;
     if (changed) {
       const ids = new Set([...Object.keys(this.data.records), ...Object.keys(this.data.pending)]);
       entries = [...ids].map(this.current).filter((e): e is Entry => !!e);
       try {
-        localStorage.setItem(this.storageKey, JSON.stringify(this.data));
+        if (persist) localStorage.setItem(this.storageKey, JSON.stringify(this.data));
       } catch {
         status = "Storage full";
-        message =
-          "Local storage is unavailable. Keep this tab open until your changes sync or export a backup.";
+        message = !this.user
+          ? "This browser could not save your latest edits. Keep this tab open and download a backup in Settings."
+          : "Local storage is unavailable. Keep this tab open until your changes sync or export a backup.";
       }
     }
     this.snapshot = { entries, status, ready: this.data.initialized, message };
     for (const fn of this.listeners) fn();
+  };
+  // The public web app has one local plan per browser. An event must read
+  // the newest value, since another tab may have written after it was queued.
+  private readOtherTab = (event: StorageEvent) => {
+    if (event.key !== this.storageKey || !this.live || this.user || !pagesApp) return;
+    try {
+      const newest = localStorage.getItem(this.storageKey);
+      if (!newest) return;
+      const value = JSON.parse(newest);
+      if (!value.initialized || !value.records) return;
+      this.data = {
+        ...empty(),
+        initialized: true,
+        records: Object.assign(Object.create(null), value.records),
+      };
+      this.emit("On this device", "", true, false);
+    } catch {
+      /* Keep a readable copy while storage is unavailable. */
+    }
   };
   start = () => {
     this.live = true;
@@ -118,11 +139,13 @@ export class PlannerStore {
       /* Read the authoritative copy on the next sync. */
     }
     if (!this.user && !this.data.initialized) this.initialize(true);
+    if (pagesApp) window.addEventListener("storage", this.readOtherTab);
     if (this.user) {
       void this.sync();
       this.tick = setInterval(() => {
-        if (!document.hidden) void this.sync();
+        if (windowsApp || !document.hidden) void this.sync();
       }, 20000);
+      if (windowsApp) window.addEventListener("daymark:sync", this.sync);
       window.addEventListener("online", this.sync);
       window.addEventListener("focus", this.sync);
     }
@@ -130,6 +153,8 @@ export class PlannerStore {
       this.live = false;
       if (this.tick) clearInterval(this.tick);
       if (this.retry) clearTimeout(this.retry);
+      if (windowsApp) window.removeEventListener("daymark:sync", this.sync);
+      if (pagesApp) window.removeEventListener("storage", this.readOtherTab);
       window.removeEventListener("online", this.sync);
       window.removeEventListener("focus", this.sync);
     };
@@ -258,6 +283,13 @@ export class PlannerStore {
       if (dirty || this.snapshot.status !== "Synced")
         this.emit(left ? "Syncing" : "Synced", "", dirty);
     } catch (e) {
+      if (windowsApp) {
+        this.emit(
+          "Retry sync",
+          "Couldn’t write to the planner database. Daymark will retry. If this continues, export a backup from Settings.",
+        );
+        return;
+      }
       const auth = e instanceof Error && e.message === "login";
       this.emit(
         auth ? "Sign in again" : navigator.onLine ? "Retry sync" : "Offline",

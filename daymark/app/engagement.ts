@@ -36,9 +36,16 @@ function save(key: string, v: unknown) {
     /* In-memory controls still work. */
   }
 }
+import { asset } from "@/lib/platform";
 export async function desktopAlert(title: string, body: string, tag: string, link = "/") {
   if (!("Notification" in window) || Notification.permission !== "granted") return false;
-  const opts = { body, tag, icon: "/icon-192.png", badge: "/icon-192.png", data: { link } };
+  const opts = {
+    body,
+    tag,
+    icon: asset("icon-192.png"),
+    badge: asset("icon-192.png"),
+    data: { link },
+  };
   try {
     const sw =
       "serviceWorker" in navigator ? await navigator.serviceWorker.getRegistration() : undefined;

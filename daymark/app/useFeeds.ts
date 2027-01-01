@@ -5,6 +5,7 @@ import { sourceName, isItem, remove, type Prefs } from "@/lib/model";
 import type { FeedState, View } from "./workspace";
 import type { Provider, FeedInfo } from "@/lib/feeds";
 import { desktopAlert, isQuiet } from "./engagement";
+import { windowsApp } from "@/lib/platform";
 import { zoned } from "@/lib/dates";
 type ResponseData = {
   content: string;
@@ -181,7 +182,7 @@ export function useFeeds(
     }
     let live = true;
     async function check() {
-      if (document.hidden || pending.current.size) return;
+      if ((!windowsApp && document.hidden) || pending.current.size) return;
       try {
         const r = await request(store.user!.id);
         if (!live) return;

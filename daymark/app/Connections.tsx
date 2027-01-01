@@ -52,8 +52,11 @@ import { warmOffline } from "@/lib/device";
 import { desktopAlert, prepareSound } from "./engagement";
 import type { ImportBatch } from "@/lib/import";
 
-const plannerLink = () => window.location.origin + "/";
-const localPreview = () => ["127.0.0.1", "localhost"].includes(location.hostname);
+import { localApp, pagesApp, windowsApp, statusLabel, webHome } from "@/lib/platform";
+import { InstallGuide, StorageCard, WallpaperSetup } from "./Install";
+
+const plannerLink = () => (localApp ? webHome : window.location.origin + "/");
+const localPreview = () => !localApp && ["127.0.0.1", "localhost"].includes(location.hostname);
 
 function Service({
   icon,
@@ -93,14 +96,20 @@ function CalendarService({ provider }: { provider: Provider }) {
       title={sourceName[provider]}
       icon={<FeedIcon source={provider} size={34} />}
       subtitle={
-        provider === "w2w"
-          ? "Sync your shifts from the Google calendar that WhenToWork creates."
-          : provider === "canvas"
-            ? "Assignments, due dates and class events from your Canvas Calendar Feed."
-            : "Meetings and schedule changes from your Outlook calendar. Teams chat stays in Teams."
+        pagesApp
+          ? provider === "w2w"
+            ? "Bring in published shifts from a .vcs or .ics file."
+            : provider === "canvas"
+              ? "Import the .ics file from Calendar Feed in Canvas."
+              : "Import meetings from an Outlook calendar file."
+          : provider === "w2w"
+            ? "Sync your shifts from the Google calendar that WhenToWork creates."
+            : provider === "canvas"
+              ? "Assignments, due dates and class events from your Canvas Calendar Feed."
+              : "Meetings and schedule changes from your Outlook calendar. Teams chat stays in Teams."
       }
-      action={calendar ? "Manage" : "Connect"}
-      fn={() => open({ type: "feed", provider })}
+      action={pagesApp ? "Import" : calendar ? "Manage" : "Connect"}
+      fn={() => open(pagesApp ? { type: "import", source: provider } : { type: "feed", provider })}
     >
       {calendar && (
         <div className="feed-status">
@@ -147,8 +156,11 @@ export function Connections() {
           </button>
         </PanelHead>
         <p className="hint">
-          Daymark checks feeds about every 15 minutes while open. With a linked PC, you can also
-          check them while the browser is closed. Some calendars publish updates later.
+          {pagesApp
+            ? "Import a calendar file to add events. Reimport the latest file for changes. The Windows app also supports live feeds."
+            : windowsApp
+              ? "Daymark checks linked calendars about every 15 minutes while the app is running, including in the tray. Calendar providers may publish updates later."
+              : "Daymark checks feeds about every 15 minutes while open. With a linked PC, you can also check them while the browser is closed. Some calendars publish updates later."}
         </p>
         <CalendarService provider="canvas" />
         <CalendarService provider="teams" />
@@ -167,9 +179,11 @@ export function Connections() {
           icon={<MonitorSmartphone />}
           title="Phone, tablet & computer"
           subtitle={
-            person
-              ? "Open this private planner with the same ChatGPT account on each device."
-              : "This local preview saves to this browser. Use the private hosted version for sync."
+            localApp
+              ? "Each device keeps its own plan. Use a private backup to transfer your entries."
+              : person
+                ? "Open this private planner with the same ChatGPT account on each device."
+                : "This local preview saves to this browser. Use the private hosted version for sync."
           }
           action="Set up"
           fn={() => open({ type: "install" })}
@@ -177,11 +191,11 @@ export function Connections() {
           <div className="feed-status">
             <span>
               <StatusIcon status={status} />
-              {status}
+              {statusLabel(status)}
             </span>
             {person && (
               <button className="text-link" onClick={store.sync}>
-                Sync now
+                {windowsApp ? "Save now" : "Sync now"}
               </button>
             )}
           </div>
@@ -213,7 +227,11 @@ export function Connections() {
         <Service
           icon={<Sparkles />}
           title="ChatGPT & Dot"
-          subtitle="Use the private Daymark plugin in ChatGPT where available. Review a handoff for your dot."
+          subtitle={
+            localApp
+              ? "Review your plan and copy a brief to share with your assistant."
+              : "Use the private Daymark plugin in ChatGPT where available. Review a handoff for your dot."
+          }
           action="Options"
           fn={() => open({ type: "share" })}
         />
@@ -236,7 +254,7 @@ function FeedDialog({ provider }: { provider: Provider }) {
   const [clear, setClear] = useState(false);
   const active = feeds.infos.find((f) => f.provider === provider);
   const [choice, setChoice] = useState<boolean>();
-  const desktop = feeds.linked && (choice ?? (active ? !!active.desktop : true));
+  const desktop = !windowsApp && feeds.linked && (choice ?? (active ? !!active.desktop : true));
   const toggleOnly = !!active && !url.trim() && feeds.linked && desktop !== !!active.desktop;
   const w2w = provider === "w2w";
   const canvas = provider === "canvas";
@@ -402,10 +420,13 @@ function FeedDialog({ provider }: { provider: Provider }) {
                 />
               </label>
               <p className="hint">
-                The link is encrypted on the server. Daymark reads events from December 2026 through
-                January 2028. Refreshes can update or remove items from this feed.
+                {windowsApp
+                  ? "The feed address is encrypted on this PC."
+                  : "The link is encrypted on the server."}{" "}
+                Daymark reads events from December 2026 through January 2028. Refreshes can update
+                or remove items from this feed.
               </p>
-              {feeds.linked && (
+              {!windowsApp && feeds.linked && (
                 <div className="how-to">
                   <label className="check-field">
                     <input
@@ -427,7 +448,11 @@ function FeedDialog({ provider }: { provider: Provider }) {
           ) : (
             <p className="hint">
               {feeds.loaded
-                ? "Feed sync requires the signed-in hosted planner. You can import a file here."
+                ? pagesApp
+                  ? "Import a calendar file here. For automatic feeds, use the Windows app."
+                  : windowsApp
+                    ? "Secure calendar storage is unavailable. You can still import a file."
+                    : "Feed sync requires the signed-in hosted planner. You can import a file here."
                 : "Checking feed access…"}
             </p>
           )}
@@ -847,9 +872,9 @@ export function ConnectionDialog({ layer }: { layer: Layer }) {
     case "import":
       return <ImportCalendar source={layer.source} />;
     case "install":
-      return <InstallDialog />;
+      return localApp ? <InstallGuide /> : <InstallDialog />;
     case "desktop":
-      return <DesktopDialog />;
+      return localApp ? <WallpaperSetup /> : <DesktopDialog />;
     case "export":
       return <ExportCalendar />;
     case "alerts":
@@ -1075,8 +1100,9 @@ function ShareDialog() {
       <div className="how-to">
         <strong>ChatGPT & Dot</strong>
         <p>
-          Look for Daymark in ChatGPT’s personal plugins. If available, enable it for your dot under
-          Customize → Plugins. Ask it to read your plan, add an event, or complete a task.
+          {localApp
+            ? "Copy the brief below into a chat. This local planner only shares what you choose to paste."
+            : "Look for Daymark in ChatGPT’s personal plugins. If available, enable it for your dot under Customize → Plugins. Ask it to read your plan, add an event, or complete a task."}
         </p>
       </div>
       <p className="hint">
@@ -1370,8 +1396,8 @@ function Preferences() {
               </select>
             </label>
             <p className="hint close-hint">
-              Times use this zone across devices. Changing zones keeps existing entries at their
-              written clock time.
+              {localApp ? "Your plan uses this time zone." : "Times use this zone across devices."}{" "}
+              Changing zones keeps existing entries at their written clock time.
             </p>
             <h3>Planning window</h3>
             <div className="fields">
@@ -1439,10 +1465,10 @@ function Preferences() {
         </div>
         <div className="stack">
           <section className="paper preferences">
-            <h2>Account & devices</h2>
+            <h2>{localApp ? "Storage & devices" : "Account & devices"}</h2>
             <p className="hint inline">
               <StatusIcon status={status} />
-              {status}
+              {statusLabel(status)}
             </p>
             <button className="pref-link" onClick={() => open({ type: "install" })}>
               <MonitorSmartphone />
@@ -1471,7 +1497,7 @@ function Preferences() {
                 <ChevronRight />
               </button>
             )}
-            {person && (
+            {person && !localApp && (
               <button className="pref-link" onClick={() => setConfirm(true)}>
                 <LogOut />
                 Sign out
@@ -1479,21 +1505,25 @@ function Preferences() {
               </button>
             )}
           </section>
-          <section className="paper preferences">
-            <h2>Offline access</h2>
-            <p className="hint">
-              Allow this browser to reopen Daymark without a connection. Anyone using this browser
-              could view the saved plan offline. Enable only on your personal devices.
-            </p>
-            <button className="btn outline" disabled={warming} onClick={toggleOffline}>
-              <Wifi size={16} />
-              {warming
-                ? "Preparing…"
-                : offline
-                  ? "Disable offline access"
-                  : "Enable offline access"}
-            </button>
-          </section>
+          {localApp ? (
+            <StorageCard />
+          ) : (
+            <section className="paper preferences">
+              <h2>Offline access</h2>
+              <p className="hint">
+                Allow this browser to reopen Daymark without a connection. Anyone using this browser
+                could view the saved plan offline. Enable only on your personal devices.
+              </p>
+              <button className="btn outline" disabled={warming} onClick={toggleOffline}>
+                <Wifi size={16} />
+                {warming
+                  ? "Preparing…"
+                  : offline
+                    ? "Disable offline access"
+                    : "Enable offline access"}
+              </button>
+            </section>
+          )}
           <Backup />
           <section className="paper preferences">
             <h2>Export & share</h2>

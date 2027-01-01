@@ -1,0 +1,111 @@
+#app {
+  min-height: 100dvh;
+}
+.install-shortcut {
+  min-height: 40px;
+  gap: 7px;
+  padding: 0 11px;
+  border: 1px solid var(--line);
+  font-weight: 620;
+  color: var(--primary);
+  border-radius: 10px;
+  background: var(--paper);
+  font-size: 0.9rem;
+  flex-shrink: 0;
+}
+.install-shortcut:hover {
+  background: var(--tint);
+}
+.install-art {
+  border-radius: 14px;
+  width: 100%;
+  min-height: 118px;
+  background: #fce8cd url(./alpine.webp) right 51% / cover;
+}
+.install-art.lake-art {
+  background: #112738 url(./moonlight.webp) right center / cover;
+}
+.install-tools {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  flex-wrap: wrap;
+  margin-top: 0.5rem;
+}
+.how-to input[readonly] {
+  width: 100%;
+  min-width: 0;
+}
+.how-to p svg {
+  vertical-align: text-bottom;
+}
+@media (max-width: 1320px) {
+  .toolbar:has(.install-shortcut) .tools-right {
+    gap: 10px;
+  }
+  .install-shortcut span {
+    display: none;
+  }
+  .install-shortcut {
+    border: none;
+    background: transparent;
+    width: 38px;
+    padding: 0;
+    justify-content: center;
+  }
+  .toolbar:has(.timer-link):has(.install-shortcut) .search-trigger {
+    width: 40px;
+    justify-content: center;
+    padding: 0;
+  }
+  .toolbar:has(.timer-link):has(.install-shortcut) .search-trigger :is(span, kbd) {
+    display: none;
+  }
+}
+@media (max-width: 1160px) {
+  .toolbar:has(.install-shortcut) .search-trigger {
+    width: 40px;
+    justify-content: center;
+    padding: 0;
+  }
+  .toolbar:has(.install-shortcut) .search-trigger :is(span, kbd) {
+    display: none;
+  }
+}
+@media (max-width: 840px) {
+  .toolbar:has(.install-shortcut) .tools-right {
+    gap: 4px;
+  }
+  .toolbar:has(.timer-link) .install-shortcut {
+    display: none;
+  }
+}
+@media (max-width: 560px) {
+  .toolbar:has(.install-shortcut) .sample-mark {
+    display: none;
+  }
+  .toolbar:has(.install-shortcut) .tools-right {
+    gap: 0;
+  }
+  .toolbar:has(.install-shortcut) .search-trigger {
+    width: 36px;
+  }
+  .toolbar:has(.install-shortcut) {
+    gap: 4px;
+  }
+}
+@media (max-width: 375px) {
+  .install-shortcut {
+    width: 32px;
+  }
+  .toolbar:has(.install-shortcut) .page-title {
+    text-overflow: ellipsis;
+    overflow: hidden;
+    white-space: nowrap;
+  }
+}
+@media (display-mode: standalone) {
+  .install-shortcut {
+    display: none;
+  }
+}

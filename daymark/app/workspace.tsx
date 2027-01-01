@@ -54,6 +54,7 @@ import type {
   Session,
   Operation,
 } from "@/lib/model";
+import { asset, windowsApp } from "@/lib/platform";
 import type { PlannerStore, Status } from "@/lib/sync";
 import type { FeedInfo, Provider } from "@/lib/feeds";
 
@@ -397,7 +398,9 @@ export function Empty({
 export function StatusIcon({ status }: { status: Status }) {
   const Icon =
     status === "Synced"
-      ? CloudCheck
+      ? windowsApp
+        ? HardDrive
+        : CloudCheck
       : status === "Syncing" || status === "Opening"
         ? RefreshCw
         : status === "On this device"
@@ -426,7 +429,7 @@ export function DropHint() {
 export function Brand({ small = false }: { small?: boolean }) {
   return (
     <span className={"brand" + (small ? " small" : "")}>
-      <img src="/favicon.svg" alt="" width={40} height={38} />
+      <img src={asset("favicon.svg")} alt="" width={40} height={38} />
       Daymark
     </span>
   );
@@ -466,7 +469,7 @@ export function FeedIcon({ source, size = 24 }: { source: Update["source"]; size
       </svg>
     );
   return source === "planner" ? (
-    <img src="/favicon.svg" width={size} height={size} alt="" />
+    <img src={asset("favicon.svg")} width={size} height={size} alt="" />
   ) : (
     <CalendarDays size={size} />
   );

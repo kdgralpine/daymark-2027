@@ -1,0 +1,42 @@
+appId: com.kdgralpine.daymark2027
+productName: Daymark 2027
+directories:
+  app: work/app
+  output: dist
+  buildResources: ../desktop/companion
+asar: true
+electronFuses:
+  runAsNode: false
+  enableCookieEncryption: true
+  enableNodeOptionsEnvironmentVariable: false
+  enableNodeCliInspectArguments: false
+  enableEmbeddedAsarIntegrityValidation: true
+  onlyLoadAppFromAsar: true
+  grantFileProtocolExtraPrivileges: false
+compression: normal
+npmRebuild: false
+files:
+  - main.cjs
+  - preload.cjs
+  - package.json
+  - daymark.ico
+  - ui/**/*
+  - wallpaper/**/*
+  - third-party-notices.txt
+win:
+  icon: ../daymark/public/icon-512.png
+  target:
+    - nsis
+    - zip
+  artifactName: Daymark-2027-Windows-x64.${ext}
+  executableName: Daymark 2027
+nsis:
+  oneClick: false
+  perMachine: false
+  allowElevation: false
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: true
+  createStartMenuShortcut: true
+  runAfterFinish: true
+  deleteAppDataOnUninstall: false
+  artifactName: Daymark-2027-Setup-x64.${ext}
