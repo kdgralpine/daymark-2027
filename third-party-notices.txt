@@ -458,7 +458,7 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
 
 ------------------------------
 
-react 19.2.6 (MIT)
+react 19.3.1 (MIT)
 MIT License
 
 Copyright (c) Meta Platforms, Inc. and affiliates.
@@ -483,7 +483,7 @@ SOFTWARE.
 
 ------------------------------
 
-react-dom 19.2.6 (MIT)
+react-dom 19.3.1 (MIT)
 MIT License
 
 Copyright (c) Meta Platforms, Inc. and affiliates.
@@ -508,7 +508,7 @@ SOFTWARE.
 
 ------------------------------
 
-scheduler 0.27.0 (MIT)
+scheduler 0.28.0 (MIT)
 MIT License
 
 Copyright (c) Meta Platforms, Inc. and affiliates.
@@ -533,7 +533,7 @@ SOFTWARE.
 
 ------------------------------
 
-zod 3.25.76 (MIT)
+zod 4.6.7 (MIT)
 MIT License
 
 Copyright (c) 2025 Colin McDonnell
