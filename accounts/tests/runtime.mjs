@@ -17,7 +17,8 @@ import {
 
 let instance;
 export function runtime() {
-  if (location.origin !== "http://127.0.0.1:18082") throw Error("setup");
+  const native = location.protocol === "daymark:" && location.host === "planner";
+  if (!native && location.origin !== "http://127.0.0.1:18082") throw Error("setup");
   if (instance) return instance;
   const app = initializeApp({
     projectId: "demo-daymark-sync",

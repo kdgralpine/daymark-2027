@@ -8,7 +8,10 @@ const dir = fileURLToPath(new URL(".", import.meta.url));
 const web = path.resolve(dir, "../daymark");
 const wpaper = path.resolve(dir, "../desktop/wallpaper");
 const check = process.argv[2] === "check";
-const buildRoot = path.join(dir, check ? "work/account-check" : "work");
+const buildRoot = path.join(
+  dir,
+  check ? "work/account-check" : process.argv[2] === "demo" ? "work/emulator-only" : "work",
+);
 const app = path.join(buildRoot, "app");
 const pages = path.join(buildRoot, "pages");
 const manifest = JSON.parse(await fs.readFile(path.join(dir, "package.json"), "utf8"));
@@ -131,7 +134,7 @@ async function client(target, out) {
     "icon-512.png",
   ];
   await copy(path.join(web, "public"), out, names);
-  const privateApp = out === hosted || (target === "windows" && !!desktopClient);
+  const privateApp = out === hosted || (target === "windows" && (test || !!desktopClient));
   let html = await read("index.html");
   if (home)
     html = html.replace(
@@ -249,7 +252,10 @@ async function webVersion(out) {
 }
 if (publish || test || check) await webVersion(hosted);
 if (["all", "release", "pages", "check"].includes(mode)) await webVersion(pages);
-if (["all", "release", "windows", "check"].includes(mode)) {
+if (
+  ["all", "release", "windows", "check"].includes(mode) ||
+  (test && process.platform === "win32")
+) {
   const { js } = await client("windows", path.join(app, "ui"));
   const pack = { ...manifest };
   for (const k of ["devDependencies", "scripts", "engines"]) delete pack[k];

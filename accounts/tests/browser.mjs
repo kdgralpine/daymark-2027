@@ -1,10 +1,11 @@
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
 import { once } from "node:events";
-import { mkdir, readFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
-import { chromium } from "../../daymark/node_modules/playwright-core/index.mjs";
+import { chromium, _electron } from "../../daymark/node_modules/playwright-core/index.mjs";
 
+let desktop, pc;
 const root = new URL("../demo/", import.meta.url);
 const out = new URL("../work/screens/", import.meta.url);
 const origin = "http://127.0.0.1:18082/";
@@ -246,9 +247,47 @@ try {
   assert.equal(await desk.getByText("Guest-only demo task").count(), 0);
   await desk.getByText(title, { exact: true }).first().waitFor();
   log("guest items remain separate on the same browser");
+  if (process.platform === "win32") {
+    const folder = new URL("../../distribution/work/emulator-only/", import.meta.url);
+    const profile = await mkdtemp(fileURLToPath(new URL("qa-", folder)));
+    desktop = await _electron.launch({
+      executablePath: fileURLToPath(
+        new URL("../../distribution/node_modules/electron/dist/electron.exe", import.meta.url),
+      ),
+      args: [fileURLToPath(new URL("app", folder)), "--user-data-dir=" + profile, "--tray"],
+      timeout: 18000,
+    });
+    assert.equal(await desktop.evaluate(({ app }) => app.getPath("userData")), profile);
+    pc = await desktop.firstWindow();
+    pages.push(pc);
+    pc.setDefaultTimeout(13000);
+    pc.on("pageerror", (error) => errors.push(error.name));
+    pc.on("console", (event) => {
+      if (event.type() === "error" && /security policy|CORS/i.test(event.text()))
+        errors.push(event.text().slice(0, 90));
+    });
+    await pc.getByText("Saved on this PC", { exact: true }).first().waitFor();
+    await pc.evaluate((person) => sessionStorage.setItem("demo-person", person), sample);
+    await btn(pc, "Sign in to sync").click();
+    await btn(pc, "Sign in with Google").click();
+    await enter(pc, recovery);
+    await waitPlan(pc);
+    await pc.getByText(title, { exact: true }).first().waitFor();
+    const nativeTitle = "Windows cross-device item";
+    await task(pc, nativeTitle);
+    await phone.getByText(nativeTitle, { exact: true }).first().waitFor();
+    assert.equal(
+      await pc.evaluate((text) => JSON.stringify(localStorage).includes(text), nativeTitle),
+      false,
+    );
+    const guestDb = await readFile(profile + "/Data/planner.sqlite");
+    assert.equal(guestDb.includes(Buffer.from(nativeTitle)), false);
+    log("native Windows and mobile sync in both directions, isolated from guest data");
+  }
   await cleanup(desk);
   await btn(phone, "Sign in with Google").waitFor();
   assert.equal(await phone.getByText(title).count(), 0);
+  if (pc) await btn(pc, "Sign in with Google").waitFor();
   log("account deletion closes the other online device");
   if (errors.length) throw Error(safe(errors.join(" · ")).slice(0, 400));
 } catch (error) {
@@ -264,6 +303,7 @@ try {
   console.error(safe(error.stack).slice(0, 700));
   process.exitCode = 1;
 } finally {
+  await desktop?.close();
   await browser.close();
   server.close();
   server.closeAllConnections();

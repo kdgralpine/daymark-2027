@@ -45,7 +45,7 @@ cd ../distribution
 npm run test:accounts
 ```
 
-The emulator command uses the demo project `demo-daymark-sync` with loopback-only Auth and Firestore. Its rule tests reset the **emulated** database. The synthetic account helper works only on the test origin and is absent from release builds. The browser tests use disposable profiles. The test for a production-style build uses placeholder project IDs, intercepts all web requests and writes only to `distribution/work/account-check`. It exercises the native bridge when run on Windows.
+The emulator command uses the demo project `demo-daymark-sync` with loopback-only Auth and Firestore. Its rule tests reset the **emulated** database. The synthetic account helper works only on the test origin and is absent from release builds. The browser tests use disposable profiles. On Windows they also build a separate Electron client in `distribution/work/emulator-only` and check bidirectional account sync, separation from the guest planner and account deletion across the two clients. The test for a production-style build uses placeholder project IDs, intercepts all web requests and writes only to `distribution/work/account-check`. It exercises the native bridge when run on Windows.
 
 ## Setting up an independent deployment
 
