@@ -1,14 +1,16 @@
 # Daymark · 2027
 
-**[Get the Windows app](https://github.com/kdgralpine/daymark-2027/releases/latest) · [Open the web app](https://kdgralpine.github.io/daymark-2027/) · [Installation guide](../docs/install.md)**
+**[Get the Windows app](https://github.com/kdgralpine/daymark-2027/releases/latest) · [Open the web app](https://daymark-planner-2027.firebaseapp.com/) · [Installation guide](../docs/install.md)**
 
-The public downloads keep separate local plans. This guide also describes features of the private hosted deployment, including account sync and MCP tools.
+Choose **Sign in with Google** for [encrypted sync](../docs/install.md#sign-in-and-sync) with a verified Gmail address and your recovery key. For a local plan, choose **Use this device only** or return to your original [GitHub Pages planner](https://kdgralpine.github.io/daymark-2027/). Signing in opens a separate plan. To move local entries, [import an encrypted backup](../docs/install.md#move-a-local-planner-into-an-account).
+
+The public account app syncs imported calendar entries. Live subscriptions and the interactive wallpaper use the local Windows planner. This guide also describes a separate self-hosted deployment with its own authentication and MCP tools.
 
 A private planner for phone, tablet and desktop with a Calendar handoff for Apple Watch. For a browser-only preview, follow the [quick start](../README.md#run-locally). With a private hosted deployment, open your own site on each device with the same account. The planner uses a single home time zone across devices. Review it in **Settings** before importing anything.
 
 ## Start here
 
-- Try the sample day, then select **Sample plan** and **Clear samples**. Tasks, shifts and notes you add yourself stay. Saved edits convert an example into your own item.
+- In a local planner, try the sample day, then select **Sample plan** and **Clear samples**. Tasks, shifts and notes you add yourself stay. Saved edits convert an example into your own item.
 - Tap **Add new** or press N. Try “Study tomorrow at 4pm for 45m #School !high” and select the interpretation below the title. You can change any field before saving.
 - Choose **Plan my day** to fit untimed tasks around your existing schedule. Review the times before applying. The planner considers hidden calendars and overnight shifts. All-day items do not reserve time.
 - Use **Calendar** for day, week, month or year. Drag an entry to move it on desktop, or open it and edit the date on any device. Select **Only this date** for exceptions to recurring items.

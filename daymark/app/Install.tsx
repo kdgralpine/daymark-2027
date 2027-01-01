@@ -85,7 +85,7 @@ function CopyButton({ value, label }: { value: string; label: string }) {
 export function InstallGuide() {
   const { close, go, open } = usePlanner();
   const account = useAccount();
-  const destination = account?.signed ? account.home : webHome;
+  const destination = account?.home || webHome;
   const [available, setAvailable] = useState(!!promptEvent);
   const [installed, setInstalled] = useState(pagesApp && standalone());
   const [code, setCode] = useState("");
@@ -199,7 +199,9 @@ export function InstallGuide() {
           <p className="hint">
             {account?.signed
               ? "Scan the code, then sign in with the same Gmail address. The code contains only the app link."
-              : "Scan the code or share the app link. Your records stay on this device."}
+              : account
+                ? "This code opens Daymark on your other device. Sign in there to sync an account. The code contains only the app link."
+                : "Scan the code or share the app link. Your records stay on this device."}
           </p>
           <CopyButton label="Copy app link" value={destination} />
         </div>

@@ -157,7 +157,7 @@ async function cleanup(page) {
 }
 const safe = (text) =>
   String(text)
-    .replace(/DM1-[\w-]+/g, "[test key]")
+    .replace(/DMB?1-[\w-]+/g, "[test key]")
     .replace(/daymark-qa-[\w.-]+@gmail\.com/g, "[demo address]");
 try {
   let desk = await device();
@@ -448,6 +448,54 @@ try {
   assert.equal(await phone.getByText(title).count(), 0);
   if (pc) await btn(pc, "Sign in with Google").waitFor();
   log("account deletion closes the other online device");
+
+  const migration = sample + "move";
+  const source = await device(migration);
+  const localTitle = "Sample guest transfer item";
+  await btn(source, "Use this device only").click();
+  await task(source, localTitle);
+  await source.locator('.sidebar [title="Settings"]').click();
+  await btn(source, "Encrypt backup").click();
+  await btn(source, "Show key").click();
+  const fileKey = await source.locator(".backup-secret").textContent();
+  assert.ok(/^DMB1-[a-zA-Z0-9_-]{43}$/.test(fileKey));
+  await btn(source, "Hide key").click();
+  await source.getByLabel("Last 6 characters of the saved backup key").fill(fileKey.slice(-6));
+  const transfer = source.waitForEvent("download");
+  await btn(source, "Save encrypted file").click();
+  const data = await readFile(await (await transfer).path());
+  assert.ok(!data.includes(localTitle) && !data.includes(fileKey));
+  await btn(source, "Sign in to sync").click();
+  const accountKey = await create(source);
+  assert.equal(await source.getByText(localTitle).count(), 0);
+  const destination = await device(migration, 390, 844);
+  await btn(destination, "Sign in with Google").click();
+  await enter(destination, accountKey);
+  await waitPlan(destination);
+  assert.equal(await destination.getByText(localTitle).count(), 0);
+  await source.locator('.sidebar [title="Settings"]').click();
+  await source.getByLabel("Daymark backup", { exact: true }).setInputFiles({
+    name: "migration.json",
+    mimeType: "application/json",
+    buffer: data,
+  });
+  await source.getByLabel("Backup key", { exact: true }).fill(accountKey);
+  await btn(source, "Preview backup").click();
+  await source.locator("dialog [role=alert]").waitFor();
+  await source.getByLabel("Backup key", { exact: true }).fill(fileKey);
+  await btn(source, "Preview backup").click();
+  await btn(source, "Restore entries").waitFor();
+  assert.equal(await destination.getByText(localTitle).count(), 0);
+  assert.equal(await source.getByLabel("Replace matching entries").isChecked(), false);
+  await btn(source, "Restore entries").click();
+  await destination.getByText(localTitle, { exact: true }).first().waitFor();
+  assert.equal(await destination.evaluate((v) => JSON.stringify(localStorage).includes(v), localTitle), false);
+  await cleanup(source);
+  await btn(destination, "Sign in with Google").waitFor();
+  await source.reload();
+  await btn(source, "Use this device only").click();
+  await source.getByText(localTitle, { exact: true }).first().waitFor();
+  log("encrypted guest import requires its file key and confirmation, syncs to phone and leaves the original intact");
   if (errors.length) throw Error(safe(errors.join(" · ")).slice(0, 400));
 } catch (error) {
   for (const [i, page] of pages.entries()) {

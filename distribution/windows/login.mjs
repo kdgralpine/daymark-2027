@@ -38,7 +38,12 @@ async function redeem(params, signal) {
     signal,
     body: params,
   });
-  if (!response.ok) throw Error("login");
+  if (!response.ok) {
+    const details = await response.json().catch(() => ({}));
+    if (typeof details?.error_description === "string" && /client[_ ]secret/i.test(details.error_description))
+      throw Error("client-required");
+    throw Error("login");
+  }
   const { id_token } = await response.json();
   return id_token;
 }
@@ -131,9 +136,14 @@ export async function googleLogin(clientId, launch, signal, exchange = redeem) {
               throw Error("login");
             resolve(id);
           })
-          .catch(cancel);
+          .catch((error) => {
+            if (deadline.aborted) return cancel();
+            reject(Error(error?.message === "client-required" ? "client-required" : "login"));
+          });
       });
-      void Promise.resolve(launch(consent.href)).catch(cancel);
+      void Promise.resolve()
+        .then(() => launch(consent.href))
+        .catch(() => reject(Error("login")));
     });
   } finally {
     server.close();

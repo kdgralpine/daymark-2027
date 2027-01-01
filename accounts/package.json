@@ -6,6 +6,7 @@
   "scripts": {
     "test": "node --test tests/logic.test.mjs tests/vault.test.mjs tests/cloud-checks.test.mjs tests/redirect.test.mjs",
     "verify:cloud": "node scripts/verify-cloud.mjs",
+    "test:cloud-rules": "node scripts/test-cloud-rules.mjs",
     "test:emulators": "firebase emulators:exec --only auth,firestore --project demo-daymark-sync --non-interactive \"npm run test:session\"",
     "test:session": "node --test tests/rules.test.mjs && node ../distribution/build.mjs demo && node tests/browser.mjs",
     "config": "node scripts/public-config.mjs",

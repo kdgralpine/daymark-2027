@@ -1,6 +1,5 @@
-import { spawnSync } from "node:child_process";
+import { signedInCli } from "./firebase-cli.mjs";
 import { mkdir, writeFile } from "node:fs/promises";
-import { fileURLToPath } from "node:url";
 
 // Read only the SDK identifiers belonging to the chosen web app. Executed by
 // the maintainer after signing in to the Firebase CLI, never by an end user.
@@ -12,26 +11,18 @@ if (
   !/^1:\d+:web:[0-9a-f]+$/.test(appId)
 )
   throw Error("Use the Firebase project ID and public web app ID.");
-const cli = fileURLToPath(
-  new URL("../node_modules/firebase-tools/lib/bin/firebase.js", import.meta.url),
-);
-const call = spawnSync(
-  process.execPath,
-  [cli, "apps:sdkconfig", "WEB", appId, "--project", project, "--json", "--non-interactive"],
-  {
-    cwd: fileURLToPath(new URL("../", import.meta.url)),
-    encoding: "utf8",
-    windowsHide: true,
-    timeout: 45000,
-    env: { ...process.env, FIREBASE_CLI_DISABLE_USAGE: "true", CI: "true" },
-  },
-);
-if (call.status !== 0) throw Error("Firebase could not load the public client configuration.");
 let config;
 try {
-  config = JSON.parse(call.stdout).result.sdkConfig;
+  const cli = await signedInCli(project);
+  config = await cli.get(
+    "firebase",
+    "projects/" + project + "/webApps/" + appId + "/config",
+    "appId,apiKey,authDomain,projectId",
+  );
 } catch {
-  throw Error("Firebase returned an unexpected response.");
+  throw Error(
+    "Could not read web configuration. Verify your Firebase CLI login, project and app ID.",
+  );
 }
 if (
   config?.appId !== appId ||

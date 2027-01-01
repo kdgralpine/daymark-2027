@@ -48,7 +48,7 @@ export async function checkCloud({ project, location, expectedRules, get, report
   const db = await get(
     "firestore",
     prefix + "/databases/(default)",
-    "name,locationId,type,databaseEdition,freeTier",
+    "name,locationId,type,databaseEdition,freeTier,deleteProtectionState",
   );
   verify(
     "Default database is Standard Native in the intended location and eligible for the free tier",
@@ -57,6 +57,10 @@ export async function checkCloud({ project, location, expectedRules, get, report
       db.type === "FIRESTORE_NATIVE" &&
       db.databaseEdition === "STANDARD" &&
       db.freeTier === true,
+  );
+  verify(
+    "Firestore database deletion protection is enabled",
+    db.deleteProtectionState === "DELETE_PROTECTION_ENABLED",
   );
   const release = await get("rules", prefix + "/releases/cloud.firestore", "name,rulesetName");
   const ruleset = release.rulesetName;
@@ -75,7 +79,7 @@ export async function checkCloud({ project, location, expectedRules, get, report
   const config = await get(
     "identity",
     prefix + "/config",
-    "name,authorizedDomains,signIn(email(enabled),anonymous(enabled),phoneNumber(enabled),allowDuplicateEmails),multiTenant(allowTenants),subtype",
+    "name,authorizedDomains,signIn(email(enabled),anonymous(enabled),phoneNumber(enabled),allowDuplicateEmails),multiTenant(allowTenants),emailPrivacyConfig(enableImprovedEmailPrivacy),subtype",
   );
   verify(
     "Single-tenant Firebase Authentication with email, anonymous and phone login disabled",
@@ -86,6 +90,10 @@ export async function checkCloud({ project, location, expectedRules, get, report
       !config.signIn.anonymous?.enabled &&
       !config.signIn.allowDuplicateEmails &&
       !config.multiTenant?.allowTenants,
+  );
+  verify(
+    "Firebase improved email privacy is enabled",
+    config.emailPrivacyConfig?.enableImprovedEmailPrivacy === true,
   );
   verify(
     "Only the dedicated Firebase sign-in domain is authorized",

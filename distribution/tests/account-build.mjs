@@ -3,7 +3,11 @@
 import assert from "node:assert/strict";
 import fs from "node:fs/promises";
 import path from "node:path";
-import { chromium, _electron } from "../../daymark/node_modules/playwright-core/index.mjs";
+import {
+  chromium,
+  _electron,
+  devices,
+} from "../../daymark/node_modules/playwright-core/index.mjs";
 
 const root = path.resolve("work/account-check");
 const accountOrigin = "https://demo-build-check.firebaseapp.com";
@@ -30,7 +34,7 @@ const contentTypes = {
 };
 try {
   const context = await browser.newContext({ serviceWorkers: "block" });
-  await context.route("**/*", async (route) => {
+  const serve = async (route) => {
     const url = new URL(route.request().url());
     if (![accountOrigin, publicOrigin].includes(url.origin)) {
       other.push(url.hostname);
@@ -45,7 +49,8 @@ try {
     const folder = url.origin === accountOrigin ? "hosted" : "pages";
     const contentType = contentTypes[file.split(".").at(-1)] || "application/octet-stream";
     await route.fulfill({ path: path.join(root, folder, file), contentType });
-  });
+  };
+  await context.route("**/*", serve);
   context.on("page", (page) => {
     page.setDefaultTimeout(9000);
     page.on("pageerror", (e) => errors.push(e.name));
@@ -57,6 +62,16 @@ try {
     await local.setViewportSize({ width, height: 860 });
     await bound(local);
     assert.ok(await btn(local, "Sign in to sync").isVisible());
+    assert.ok(await btn(local, "Install Daymark").isVisible());
+    assert.ok(
+      await local.evaluate(() => {
+        const bar = document.querySelector(".toolbar");
+        const left = bar.querySelector(".tools-left").getBoundingClientRect();
+        const right = bar.querySelector(".tools-right").getBoundingClientRect();
+        return left.right <= right.left && right.right <= innerWidth;
+      }),
+      "Toolbar collision at " + width,
+    );
   }
   await local.evaluate(() => localStorage.setItem("private-fixture", "guest canary"));
   const popup = context.waitForEvent("page");
@@ -93,6 +108,34 @@ try {
   const privacy = await policy;
   await privacy.getByRole("heading", { name: "Privacy at Daymark" }).waitFor();
   assert.equal(privacy.url(), home + "privacy.html");
+  const learn = context.waitForEvent("page");
+  await login.getByRole("link", { name: "About", exact: true }).click();
+  const about = await learn;
+  await about.getByRole("heading", { name: "Your 2027 planner" }).waitFor();
+  assert.equal(about.url(), home + "about.html");
+  for (const p of [about, privacy]) {
+    assert.deepEqual(await p.evaluate(() => [window.opener === null, document.referrer]), [true, ""]);
+    for (const width of [320, 390, 768, 1080, 1440]) {
+      await p.setViewportSize({ width, height: 860 });
+      await bound(p);
+    }
+    assert.ok(await p.evaluate(() => Array.from(document.images).every((img) => img.naturalWidth > 0)));
+    assert.equal(await p.getByRole("link", { name: "Open Daymark" }).getAttribute("href"), "./");
+  }
+  await about.getByRole("link", { name: "Get it for Windows" }).click();
+  assert.equal(about.url(), home + "about.html#windows");
+  await about.getByRole("link", { name: "Open Daymark" }).click();
+  await btn(about, "Sign in with Google").waitFor();
+  const phone = await browser.newContext({ ...devices["iPhone 15"], serviceWorkers: "block" });
+  await phone.route("**/*", serve);
+  const mobile = await phone.newPage();
+  mobile.setDefaultTimeout(10000);
+  mobile.on("pageerror", (e) => errors.push(e.name));
+  await mobile.goto(home, { waitUntil: "networkidle" });
+  await btn(mobile, "Use this device only").click();
+  await btn(mobile, "Sign in to sync").waitFor();
+  await mobile.waitForLoadState("networkidle");
+  await phone.close();
   assert.deepEqual(errors, []);
   assert.deepEqual(other, [], "Unexpected third-party request before sign-in");
   console.log(

@@ -78,6 +78,10 @@ function Frame({ screen, close, children }) {
             <a href={privacy} target="_blank" rel="noopener noreferrer">
               How Daymark handles your data
             </a>
+            <span aria-hidden="true">·</span>
+            <a href={home + "about.html"} target="_blank" rel="noopener noreferrer">
+              About
+            </a>
           </footer>
         </div>
       </section>
@@ -401,11 +405,6 @@ function AccessApp({ identity }) {
         await access(result, verifiedVault, action);
       });
     }
-    const unwatch = onAuthStateChanged(client.auth, (user) => {
-      const state = current.current;
-      if (!lock.current && state.connection && state.connection.user.uid !== user?.uid)
-        invalidate("identity");
-    });
     const listener =
       "BroadcastChannel" in window ? new BroadcastChannel("daymark-account") : null;
     channel.current = listener;
@@ -429,12 +428,19 @@ function AccessApp({ identity }) {
     window.addEventListener("pagehide", hide);
     window.addEventListener("pageshow", resume);
     return () => {
-      unwatch();
       listener?.close();
       window.removeEventListener("pagehide", hide);
       window.removeEventListener("pageshow", resume);
     };
   }, [client]);
+  useEffect(() => {
+    if (!client || !connection) return;
+    return onAuthStateChanged(client.auth, (user) => {
+      const state = current.current;
+      if (!lock.current && state.connection && state.connection.user.uid !== user?.uid)
+        invalidate("identity");
+    });
+  }, [client, connection]);
   const enter = (code) =>
     act(async () => {
       const key = await readKey(code);

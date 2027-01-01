@@ -83,6 +83,19 @@ const copy = async (from, to, names) => {
   for (const entry of names) await fs.copyFile(path.join(from, entry), path.join(to, entry));
 };
 
+// Never ship leftover output from another target or a local test profile.
+async function checkFiles(dir, names, folders = []) {
+  const allowed = new Set([...names, ...folders]);
+  for (const entry of await fs.readdir(dir, { withFileTypes: true })) {
+    if (
+      !allowed.delete(entry.name) ||
+      (folders.includes(entry.name) ? !entry.isDirectory() : !entry.isFile())
+    )
+      throw Error("Unexpected build output. Check the target directory before publishing.");
+  }
+  if (allowed.size) throw Error("Incomplete build output.");
+}
+
 async function notices(meta, out) {
   const packages = new Map();
   const commonLicenses = new Map();
@@ -232,14 +245,16 @@ async function webVersion(out) {
     path.join(out, "sw.js"),
     sw.replace("__REVISION__", revision).replace("__FILE_LIST__", JSON.stringify(names)),
   );
-  if (out === pages) await fs.writeFile(path.join(pages, ".nojekyll"), "");
-  else await copy(accounts, out, ["privacy.html"]);
+  if (out === pages) {
+    await fs.writeFile(path.join(pages, ".nojekyll"), "");
+    const folders = (await fs.readdir(pages)).includes(".git") ? [".git"] : [];
+    await checkFiles(pages, [...names, ".nojekyll", "third-party-notices.txt", "sw.js"], folders);
+  }
   if (out === hosted) {
-    const permitted = new Set([...names, "privacy.html", "third-party-notices.txt", "sw.js"]);
-    for (const item of await fs.readdir(out, { withFileTypes: true })) {
-      if (!item.isFile() || !permitted.has(item.name))
-        throw Error("Unexpected hosting artifact. Review the output folder.");
-    }
+    const info = ["privacy.html", "about.html", "info.css"];
+    await copy(accounts, out, info);
+    await copy(path.resolve(dir, "../docs"), out, ["today.png"]);
+    await checkFiles(out, [...names, ...info, "today.png", "third-party-notices.txt", "sw.js"]);
   }
   console.log(
     "Built",
@@ -256,12 +271,12 @@ if (
   ["all", "release", "windows", "check"].includes(mode) ||
   (test && process.platform === "win32")
 ) {
-  const { js } = await client("windows", path.join(app, "ui"));
+  const { js, names } = await client("windows", path.join(app, "ui"));
   const pack = { ...manifest };
   for (const k of ["devDependencies", "scripts", "engines"]) delete pack[k];
   await fs.writeFile(path.join(app, "package.json"), JSON.stringify(pack, null, 2) + "\n");
   await copy(path.resolve(dir, "../desktop/companion"), app, ["daymark.ico"]);
-  await copy(wpaper, path.join(app, "wallpaper"), [
+  const wallpaperFiles = [
     "index.html",
     "lake.css",
     "lake.js",
@@ -269,8 +284,8 @@ if (
     "preview.png",
     "project.json",
     "icons.js",
-  ]);
-  await copy(path.join(wpaper, "assets"), path.join(app, "wallpaper/assets"), [
+  ];
+  const wallpaperAssets = [
     "day.png",
     "night.png",
     "dm-sans.woff2",
@@ -278,7 +293,9 @@ if (
     "lucide-license.txt",
     "newsreader.woff2",
     "newsreader-license.txt",
-  ]);
+  ];
+  await copy(wpaper, path.join(app, "wallpaper"), wallpaperFiles);
+  await copy(path.join(wpaper, "assets"), path.join(app, "wallpaper/assets"), wallpaperAssets);
   await fs.writeFile(
     path.join(app, "preload.cjs"),
     (await read("preload.cjs")).replace(
@@ -302,5 +319,13 @@ if (
     loader: { ".sql": "text" },
   });
   await notices([js, main], app);
+  await checkFiles(
+    app,
+    ["main.cjs", "package.json", "preload.cjs", "daymark.ico", "third-party-notices.txt"],
+    ["ui", "wallpaper"],
+  );
+  await checkFiles(path.join(app, "ui"), names);
+  await checkFiles(path.join(app, "wallpaper"), wallpaperFiles, ["assets"]);
+  await checkFiles(path.join(app, "wallpaper/assets"), wallpaperAssets);
   console.log("Built Windows app", manifest.version);
 }

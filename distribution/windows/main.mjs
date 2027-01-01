@@ -146,7 +146,10 @@ async function start(){
         if(request.signal.aborted || !authorized(event))return null;
         display();
         return id;
-      } catch {return null;}
+      } catch (error) {
+        if(request.signal.aborted || error?.message==="cancelled")return null;
+        return error?.message==="client-required"?"browser-required":"unavailable";
+      }
       finally {if(attempt===request)attempt=null;}
     });
     ipcMain.on("cancel-google-login",event=>{if(authorized(event))attempt?.abort();});

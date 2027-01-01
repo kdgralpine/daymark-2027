@@ -22,7 +22,7 @@ export function AccountShortcut() {
       type="button"
       className="account-entry"
       onClick={account.open}
-      title={label}
+      title={account.external ? "Sign in to sync in your browser" : label}
       aria-label={label}
     >
       <Icon size={18} />
@@ -40,7 +40,9 @@ export function AccountSettings() {
       <p className="hint">
         {account.signed
           ? "Your planner is encrypted before it syncs. Keep your recovery key somewhere private. You’ll need it when you add a device."
-          : "Open a personal planner with your Gmail account. Your existing entries stay on this device until you choose to transfer them."}
+          : account.external
+            ? "Sign in with Gmail in your browser. Your local entries stay here until you transfer them using Backup & restore."
+            : "Open a personal planner with your Gmail account. Your existing entries stay on this device until you choose to transfer them."}
       </p>
       <button className="pref-link" type="button" onClick={account.open}>
         {account.signed ? <ShieldCheck /> : <Cloud />}

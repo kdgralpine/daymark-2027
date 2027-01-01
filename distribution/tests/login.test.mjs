@@ -85,3 +85,24 @@ test("Cancellation, mismatched callback identity and unsupported credential type
     googleLogin(client, open, new AbortController().signal, async () => response("unrelated")),
   );
 });
+
+test("Exchange failures report a safe reason and keep provider details out of the app", async () => {
+  const launch = async (url) => {
+    const params = new URL(url).searchParams;
+    const callback = new URL(params.get("redirect_uri"));
+    callback.search = new URLSearchParams({ state: params.get("state"), code: "sample" });
+    const res = await fetch(callback);
+    await res.text();
+  };
+  for (const [cause, safe] of [
+    ["client-required", "client-required"],
+    ["network error with confidential details", "login"],
+  ]) {
+    await assert.rejects(
+      googleLogin(client, launch, new AbortController().signal, async () => {
+        throw Error(cause);
+      }),
+      { message: safe },
+    );
+  }
+});

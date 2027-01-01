@@ -1,6 +1,6 @@
 # Release builds
 
-For an already-built copy, use [GitHub Releases](https://github.com/kdgralpine/daymark-2027/releases/latest) or the [installable web app](https://kdgralpine.github.io/daymark-2027/).
+For an already-built copy, use [GitHub Releases](https://github.com/kdgralpine/daymark-2027/releases/latest) or the [installable web app](https://daymark-planner-2027.firebaseapp.com/).
 
 This folder packages the same React planner for GitHub Pages and Windows. Use Node 24 and npm. Start at the repository root.
 
@@ -17,7 +17,19 @@ The two installation steps use separate lockfiles. The distribution build bundle
 
 ## Account-enabled builds
 
-See the [separate Firebase setup and tests](../accounts/README.md). Ordinary builds have no account credentials or sign-in dependencies. Run `npm run test:accounts` to check the isolated release targets with placeholder configuration.
+See the [separate Firebase setup and tests](../accounts/README.md). Ordinary builds have no account credentials or sign-in dependencies. Install the locked dependencies in `../accounts` and run `npm run test:accounts` here to check the isolated release targets with placeholder configuration.
+
+For a configured build, first follow the [project setup and verification steps](../accounts/README.md#setting-up-an-independent-deployment). From this directory on Windows, use the commands below. With no `DAYMARK_DESKTOP_CLIENT_ID` set, both the Windows local planner and GitHub Pages open the dedicated account site in a browser. The hosted web app lives in `../accounts/public`. Keep that output separate from `work/pages`.
+
+```sh
+npm run release:accounts
+npm run test:pages
+npm run test:windows
+npx --no-install electron-builder --config electron-builder.yml --win nsis zip --x64 --publish never
+npm run checksums
+```
+
+Build into clean output directories. Running `npm run build` or `npm run windows` again replaces the configured desktop application with a local-only build. Only supply a public OAuth desktop client ID after checking the no-secret flow with the account operator.
 
 ## Web app
 

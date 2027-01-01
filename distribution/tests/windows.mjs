@@ -105,6 +105,29 @@ async function wallpaperTest() {
 }
 try {
   await launch();
+  const sync = btn(page, "Sign in to sync");
+  if ((await sync.count()) && !(await page.evaluate(() => !!window.daymarkLogin))) {
+    // Capture only test-app shell requests. No real browser or Google user is involved.
+    await app.evaluate(({ shell }) => {
+      globalThis.openedLinks = [];
+      shell.openExternal = async (address) => { globalThis.openedLinks.push(address); };
+    });
+    await sync.click();
+    const opened = await app.evaluate(async () => {
+      for (let i = 0; !globalThis.openedLinks.length && i < 30; i++)
+        await new Promise((done) => setTimeout(done, 50));
+      return globalThis.openedLinks;
+    });
+    const accountSite = process.env.DAYMARK_EXPECTED_HOME;
+    assert.equal(opened.length, 1);
+    assert.match(opened[0], /^https:\/\/[a-z][a-z0-9-]+\.firebaseapp\.com\/$/);
+    if (accountSite) assert.equal(opened[0], accountSite);
+    assert.equal(page.url(), "daymark://planner/");
+    assert.equal(app.windows().length, 1);
+    console.log("PASS system browser handoff sends only the isolated account site URL");
+  } else if (process.env.DAYMARK_EXPECTED_HOME) {
+    assert.fail("Expected a browser-only account link");
+  }
   await btn(page, "Add new").click();
   await page.locator("dialog").getByLabel("Title", { exact: true }).fill(title);
   await btn(page.locator("dialog"), "Add task").click();

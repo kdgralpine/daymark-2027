@@ -13,6 +13,10 @@ Describe your Daymark version, platform, what you expected and what you saw. Use
 - If using an account-enabled version, keep your recovery key in a password manager. The maintainer cannot retrieve it. Sign out to remove the remembered key from that browser or installed app.
 - If you think a device was compromised, secure the Google account, end the affected Google sessions, and remove local copies where possible. If you believe someone else has your key, open **Account → Replace recovery key** on a trusted, synced device. You’ll need your current key. Save the new one separately, verify the change and sign in again on your other devices. If you lost the key but still have an open plan, save an encrypted backup before signing out. Key replacement can’t remove copies already downloaded or changes still offline on a lost device.
 
+## For maintainers
+
+The [operator guide](docs/operating-daymark.md) covers project verification, usage limits and incident response.
+
 ## Release scope
 
 The public local app, the separate account service, and individually hosted copies have different data stores and authentication settings. Confirm which deployment you are using before reporting a problem. The [account service notes](accounts/README.md) describe the security model, tests, and deployment checks.

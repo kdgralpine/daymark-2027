@@ -63,6 +63,12 @@ export function describeError(error) {
     case "auth/network-request-failed":
     case "unavailable":
       return "Connect to the internet to open your private planner.";
+    case "browser-required":
+      return "Google requires a browser for this app. Choose Open in browser to access your planner.";
+    case "desktop-unavailable":
+      return "Windows couldn’t finish Google sign-in. Try again or choose Open in browser.";
+    case "auth/invalid-credential":
+      return "Google couldn’t verify this app’s sign-in. Try the Daymark website in your browser.";
     case "auth/unauthorized-domain":
     case "auth/operation-not-allowed":
     case "setup":

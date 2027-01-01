@@ -732,7 +732,7 @@ function ExportCalendar() {
   const save = () => {
     if (mode === "Check-ins") {
       download(
-        checkInCalendar(start, morning, wrap, account?.signed ? account.home : plannerLink()),
+        checkInCalendar(start, morning, wrap, account?.home || plannerLink()),
         "Daymark-check-ins-2027.ics",
         "text/calendar;charset=utf-8",
       );
@@ -853,8 +853,8 @@ function ExportCalendar() {
           <ol className="instructions">
             <li>Open Calendar → Calendars → Add Calendar → Add Subscription Calendar.</li>
             <li>
-              Paste the same private .ics feed address you used here. Choose Find, then add it to
-              iCloud.
+              Paste the private .ics feed address from your calendar provider. Choose Find,
+              then add it to iCloud.
             </li>
             <li>Enable Event Alerts and choose the calendar in the Watch app.</li>
           </ol>
@@ -1133,7 +1133,7 @@ function ShareDialog() {
         <strong>ChatGPT & Dot</strong>
         <p>
           {localApp
-            ? "Copy the brief below into a chat. This local planner only shares what you choose to paste."
+            ? "Review the brief below. Copy only the details you want to share into your chat."
             : "Look for Daymark in ChatGPT’s personal plugins. If available, enable it for your dot under Customize → Plugins. Ask it to read your plan, add an event, or complete a task."}
         </p>
       </div>
