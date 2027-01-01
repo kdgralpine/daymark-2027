@@ -1,0 +1,31 @@
+{
+  "title": "Daymark • Alpine Lake",
+  "description": "Your week at the water’s edge. Click to explore dates, reveal your plan, check off tasks or set a focus timer. Daymark Link syncs this private copy on Windows.",
+  "file": "index.html",
+  "preview": "preview.png",
+  "type": "web",
+  "general": {
+    "properties": {
+      "light": {
+        "order": 1, "text": "Lake light", "type": "combo", "value": "auto",
+        "options": [
+          { "value": "auto", "label": "Follow the clock" },
+          { "value": "day", "label": "Golden day" },
+          { "value": "night", "label": "Northern lights" }
+        ]
+      },
+      "motion": {"order": 2, "text": "Animate the lake and sky", "type": "bool", "value": true},
+      "emphasis": {"order": 3, "text": "Planner size", "type": "slider", "min": 75, "max": 105, "step": 1, "value": 100},
+      "inset": {"order": 4, "text": "Space for desktop icons", "type": "slider", "min": 0, "max": 30, "step": 1, "value": 8},
+      "privacy": {"order": 5, "text": "Hide titles again after (seconds)", "type": "slider", "min": 5, "max": 30, "step": 1, "value": 30},
+      "hourstyle": {
+        "order": 6, "text": "Time format", "type": "combo", "value": "planner",
+        "options": [
+          { "value": "planner", "label": "Match Daymark" },
+          { "value": "12", "label": "12-hour clock" },
+          { "value": "24", "label": "24-hour clock" }
+        ]
+      }
+    }
+  }
+}

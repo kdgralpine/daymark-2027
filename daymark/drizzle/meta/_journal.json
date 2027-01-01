@@ -1,0 +1,27 @@
+{
+  "version": "7",
+  "dialect": "sqlite",
+  "entries": [
+    {
+      "idx": 0,
+      "version": "6",
+      "when": 1798783858839,
+      "tag": "0000_cuddly_darwin",
+      "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "6",
+      "when": 1798789165142,
+      "tag": "0001_salty_northstar",
+      "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "6",
+      "when": 1798790924114,
+      "tag": "0002_desktop_calendar_refresh",
+      "breakpoints": true
+    }
+  ]
+}

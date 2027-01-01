@@ -1,0 +1,8 @@
+companion/bin/
+companion/obj/
+work/
+*.dpapi
+*.user
+*.pdb
+*.local
+*.log
