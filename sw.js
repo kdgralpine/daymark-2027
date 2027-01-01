@@ -1,7 +1,7 @@
 // Only cache the public app shell under this repository's scope. Never cache
 // imports, query strings, API requests, or files stored by another Pages site.
 const cachePrefix = "daymark-2027-github-shell-";
-const current = cachePrefix + "064c3adec4a2207f";
+const current = cachePrefix + "f72c7ff5f66824ae";
 const base = self.registration.scope;
 const precache = ["alpine.webp","moonlight.webp","dm-sans.woff2","newsreader.woff2","dm-sans-license.txt","newsreader-license.txt","favicon.ico","favicon.svg","icon-180.png","icon-192.png","icon-512.png","index.html","planner.js","planner.css","manifest.webmanifest"].map((name) => new URL(name, base).href);
 const page = new URL("index.html", base).href;
