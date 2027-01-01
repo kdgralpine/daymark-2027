@@ -1,0 +1,42 @@
+{
+  "name": "Daymark 2027",
+  "short_name": "Daymark",
+  "description": "Your schedule, tasks and habits together.",
+  "start_url": "./",
+  "id": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#f8f9f6",
+  "theme_color": "#155849",
+  "icons": [
+    {
+      "src": "./icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "./icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "New task",
+      "url": "./?add=task"
+    },
+    {
+      "name": "Calendar",
+      "url": "./?view=Calendar"
+    },
+    {
+      "name": "Work shifts",
+      "url": "./?view=Work%20shifts"
+    },
+    {
+      "name": "Focus timer",
+      "url": "./?view=Focus"
+    }
+  ]
+}
