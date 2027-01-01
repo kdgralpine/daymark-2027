@@ -631,8 +631,9 @@ function AccessApp({ identity }) {
           {screen === "welcome" && (
             <>
               <p>
-                Keep tasks, calendars, notes and habits in step on your phone, tablet and
-                computer.
+                {windowsApp
+                  ? "Google opens in your default browser. Return here after sign-in to unlock your planner in Windows."
+                  : "Keep tasks, calendars, notes and habits in step on your phone, tablet and computer."}
               </p>
               <div className="dm-protection">
                 <ShieldCheck size={21} />
@@ -767,7 +768,9 @@ function AccessApp({ identity }) {
                 {saved
                   ? "This device remembers your key. Signing out will remove it."
                   : "Your key lasts only for this session."}{" "}
-                Your guest plan is separate.
+                {windowsApp
+                  ? "Closing this window leaves Daymark in the tray. Sign out before you leave a shared PC."
+                  : "Your guest plan is separate."}
               </p>
               <div className="dm-access-stack">
                 <button className="btn primary" disabled={busy} onClick={back}>

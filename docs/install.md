@@ -28,8 +28,10 @@ To keep using a local plan offline, choose **Use this device only** on the accou
 1. On a 64-bit Intel or AMD PC, download **Daymark-2027-Setup-x64.exe** from the [latest release](https://github.com/kdgralpine/daymark-2027/releases/latest).
 2. Run the installer in your Windows account. Open **Daymark 2027** from Start.
 3. Review **Settings** for time zone, reminders and appearance. Try the sample plan, then click **Sample plan → Clear samples** when you're ready. On narrow screens, find **Clear sample plan** in Settings.
-4. Select **Sign in** in the toolbar to open your synced account in your browser. You can also install the web app in Edge or Chrome and pin it to your taskbar. The Windows planner keeps its local entries in its own profile.
+4. Select **Sign in → Sign in with Google** in Daymark 1.1.1 or later. Complete Google sign-in in your default browser, then return to Daymark and unlock your synced plan. The browser may show a temporary address starting with `http://127.0.0.1:` when you return. That step is local to this PC. Never paste a sign-in code or recovery key into that page. If a network policy blocks it, choose **Open in browser** instead.
 5. Open **Connections** in the local planner to link supported calendar feeds, import a file, or set up the optional desktop wallpaper. For work shifts, see [WhenToWork setup](../daymark/README.md#whentowork).
+
+**The Close button keeps Daymark running in the Windows tray.** On a shared PC, choose **Account → Sign out** before stepping away. To switch back to local entries, sign out and select **Use this device only**. To exit completely, right-click the tray icon and choose **Quit Daymark**.
 
 For a copy without a setup wizard, choose the [Windows ZIP](https://github.com/kdgralpine/daymark-2027/releases/latest/download/Daymark-2027-Windows-x64.zip). Use **Extract All** and run **Daymark 2027.exe** from inside the resulting folder. Keep the files together. The ZIP and installed version use the same local Windows profile. The two **Source code** archives at the bottom of the release are for developers.
 

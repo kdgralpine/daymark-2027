@@ -8,7 +8,7 @@ A daily planner for school, work and everything in between. Put a study block ar
 
 | Your device | Start here |
 | --- | --- |
-| Windows 10 or 11, x64 | [Download the installer](https://github.com/kdgralpine/daymark-2027/releases/latest/download/Daymark-2027-Setup-x64.exe) or [extract the Windows ZIP](https://github.com/kdgralpine/daymark-2027/releases/latest/download/Daymark-2027-Windows-x64.zip). Select **Sign in** to open your private plan in the browser. Live feeds and Wallpaper Engine use the local plan. |
+| Windows 10 or 11, x64 | [Download the installer](https://github.com/kdgralpine/daymark-2027/releases/latest/download/Daymark-2027-Setup-x64.exe) or [extract the Windows ZIP](https://github.com/kdgralpine/daymark-2027/releases/latest/download/Daymark-2027-Windows-x64.zip). Select **Sign in**, continue with Google in your browser and return to Daymark to unlock your synced plan. Live feeds and Wallpaper Engine use the local plan. |
 | iPhone or iPad | [Open in Safari](https://daymark-planner-2027.firebaseapp.com/) and tap **Share → Add to Home Screen**. |
 | Mac | [Open in Safari](https://daymark-planner-2027.firebaseapp.com/) and choose **File → Add to Dock** on macOS Sonoma or later. |
 | Android, Linux or another browser | [Open Daymark](https://daymark-planner-2027.firebaseapp.com/) and use the **Install** button where supported. |

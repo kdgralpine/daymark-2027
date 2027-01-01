@@ -395,26 +395,33 @@ try {
   if (process.platform === "win32" && engine === "chrome") {
     const folder = new URL("../../distribution/work/emulator-only/", import.meta.url);
     const profile = await mkdtemp(fileURLToPath(new URL("qa-", folder)));
-    desktop = await _electron.launch({
-      executablePath: fileURLToPath(
-        new URL("../../distribution/node_modules/electron/dist/electron.exe", import.meta.url),
-      ),
-      args: [fileURLToPath(new URL("app", folder)), "--user-data-dir=" + profile, "--tray"],
-      timeout: 18000,
-    });
-    assert.equal(await desktop.evaluate(({ app }) => app.getPath("userData")), profile);
-    pc = await desktop.firstWindow();
-    pages.push(pc);
-    pc.setDefaultTimeout(13000);
-    pc.on("pageerror", (error) => errors.push(error.name));
-    pc.on("console", (event) => {
-      if (event.type() === "error" && /security policy|CORS/i.test(event.text()))
-        errors.push(event.text().slice(0, 90));
-    });
-    await pc.getByText("Saved on this PC", { exact: true }).first().waitFor();
-    await pc.evaluate((person) => sessionStorage.setItem("demo-person", person), sample);
-    await btn(pc, "Sign in to sync").click();
-    await btn(pc, "Sign in with Google").click();
+    const openDesktop = async () => {
+      desktop = await _electron.launch({
+        executablePath: fileURLToPath(
+          new URL("../../distribution/node_modules/electron/dist/electron.exe", import.meta.url),
+        ),
+        args: [fileURLToPath(new URL("app", folder)), "--user-data-dir=" + profile, "--tray"],
+        timeout: 18000,
+      });
+      assert.equal(await desktop.evaluate(({ app }) => app.getPath("userData")), profile);
+      pc = await desktop.firstWindow();
+      pages.push(pc);
+      pc.setDefaultTimeout(13000);
+      pc.on("pageerror", (error) => errors.push(error.name));
+      pc.on("console", (event) => {
+        if (event.type() === "error" && /security policy|CORS/i.test(event.text()))
+          errors.push(event.text().slice(0, 90));
+      });
+      await pc.getByText("Saved on this PC", { exact: true }).first().waitFor();
+      await pc.evaluate((person) => sessionStorage.setItem("demo-person", person), sample);
+      await btn(pc, "Sign in to sync").click();
+      await btn(pc, "Sign in with Google").waitFor();
+      assert.equal(await pc.getByText(title, { exact: true }).count(), 0);
+      await btn(pc, "Sign in with Google").click();
+    };
+    await openDesktop();
+    assert.equal(await pc.getByLabel(/Remember my key/).isChecked(), false);
+    await pc.getByLabel(/Remember my key/).check();
     await enter(pc, replacement);
     await waitPlan(pc);
     await pc.getByText(title, { exact: true }).first().waitFor();
@@ -428,6 +435,21 @@ try {
     const guestDb = await readFile(profile + "/Data/planner.sqlite");
     assert.equal(guestDb.includes(Buffer.from(nativeTitle)), false);
     log("native Windows and mobile sync in both directions, isolated from guest data");
+    await desktop.close();
+    await openDesktop();
+    await waitPlan(pc);
+    await pc.getByText(nativeTitle, { exact: true }).first().waitFor();
+    await manage(pc);
+    await pc.getByText(/Closing this window leaves Daymark in the tray/).waitFor();
+    await btn(pc, "Sign out and forget key").click();
+    await btn(pc, "Sign in with Google").waitFor();
+    await desktop.close();
+    await openDesktop();
+    await pc.getByLabel("Recovery key", { exact: true }).waitFor();
+    assert.equal(await pc.getByText(nativeTitle, { exact: true }).count(), 0);
+    await enter(pc, replacement);
+    await waitPlan(pc);
+    log("a trusted Windows profile reopens after sign-in and forgets the key across restarts after sign-out");
   }
   await manage(desk);
   await btn(desk, "Delete account").click();

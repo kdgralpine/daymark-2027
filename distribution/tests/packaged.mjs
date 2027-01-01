@@ -71,6 +71,23 @@ for (const label of selections.length ? selections : ["installed", "extracted"])
     await page.getByText("Saved on this PC", { exact: true }).first().waitFor();
     await page.reload();
     await page.getByText("Public release test", { exact: true }).first().waitFor();
+    const bridge = await page.evaluate(() => Object.keys(window.daymarkLogin || {}).sort());
+    if (process.env.DAYMARK_EXPECT_NATIVE === "1" || bridge.length) {
+      assert.deepEqual(bridge, ["cancel", "google"]);
+      const expected = process.env.DAYMARK_EXPECTED_HOME;
+      const open = page.getByRole("button", { name: "Sign in to sync", exact: true });
+      await open.click();
+      const login = page.getByRole("button", { name: "Sign in with Google", exact: true });
+      await login.waitFor();
+      assert.ok(await login.isEnabled());
+      const site = await page.getByRole("link", { name: "Open in browser" }).getAttribute("href");
+      assert.match(site, /^https:\/\/[a-z][a-z0-9-]+\.firebaseapp\.com\/$/);
+      if (expected) assert.equal(site, expected);
+      await page.getByText(/Google opens in your default browser/).waitFor();
+      await page.getByRole("button", { name: "Use this device only", exact: true }).click();
+      await page.getByText("Public release test", { exact: true }).first().waitFor();
+      console.log("PASS", label, "native sign-in UI, isolated bridge, browser link and guest return");
+    }
     console.log(
       "PASS",
       label,
