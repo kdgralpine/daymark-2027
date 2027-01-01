@@ -14,7 +14,7 @@ A private planner for phone, tablet and desktop with a Calendar handoff for Appl
 - Use **Calendar** for day, week, month or year. Drag an entry to move it on desktop, or open it and edit the date on any device. Select **Only this date** for exceptions to recurring items.
 - Tap the sun or moon on the landscape to change themes. Settings also follows the device appearance.
 - Press Ctrl+K or Command+K to search, T for today or ? for shortcuts. The left and right keys step through days.
-- Use **Settings → Backup & restore** to save a portable JSON backup. It contains personal notes and links. Store it privately.
+- Choose **Settings → Backup & restore → Encrypt backup**. Save the backup key separately from the file. An unencrypted export contains readable personal notes and links.
 
 ## Connections
 

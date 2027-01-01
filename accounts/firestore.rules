@@ -1,0 +1,40 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function owns(uid) {
+      return request.auth != null
+        && request.auth.uid == uid
+        && request.auth.token.firebase.sign_in_provider == 'google.com'
+        && request.auth.token.email_verified == true
+        && request.auth.token.email is string
+        && request.auth.token.email.matches('^[^@\\s]+@gmail[.]com$');
+    }
+    function recent() {
+      return request.auth.token.auth_time is int
+        && request.auth.token.auth_time * 1000 <= request.time.toMillis() + 30000
+        && request.auth.token.auth_time * 1000 > request.time.toMillis() - 300000;
+    }
+    function valid(v) {
+      return v.keys().hasAll(['version','vault','revision','nonce','sealed','changedAt'])
+        && v.keys().hasOnly(['version','vault','revision','nonce','sealed','changedAt'])
+        && v.version == 1 && v.version is int
+        && v.vault is string && v.vault.matches('^[0-9a-f]{32}$')
+        && v.revision is int && v.revision > 0 && v.revision <= 2147483647
+        && v.nonce is bytes && v.nonce.size() == 12
+        && v.sealed is bytes && v.sealed.size() >= 17 && v.sealed.size() <= 921600
+        && v.changedAt == request.time;
+    }
+    // A direct document read is the sole read path. Child paths, queries,
+    // guesses at another UID and any unrecognised collection remain denied.
+    match /plans/{uid} {
+      allow get: if owns(uid);
+      allow create: if owns(uid) && recent() && valid(request.resource.data)
+        && request.resource.data.revision == 1;
+      allow update: if owns(uid) && valid(request.resource.data)
+        && request.resource.data.vault == resource.data.vault
+        && request.resource.data.revision == resource.data.revision + 1
+        && request.resource.data.nonce != resource.data.nonce;
+      allow delete: if owns(uid) && recent();
+    }
+  }
+}

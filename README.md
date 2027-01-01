@@ -13,7 +13,7 @@ A daily planner for school, work and everything in between. Put a study block ar
 | Mac | [Open in Safari](https://kdgralpine.github.io/daymark-2027/) and choose **File → Add to Dock** on macOS Sonoma or later. |
 | Android, Linux or another browser | [Open Daymark](https://kdgralpine.github.io/daymark-2027/) and use the **Install** button where supported. |
 
-**No account or build tools required.** Each device keeps its own plan. Use **Settings → Backup & restore** to transfer entries. The web app works offline after setup and imports calendar files. The Windows build is unsigned and may display an unknown-publisher warning.
+**No account or build tools required.** Each device keeps its own plan. Use **Settings → Backup & restore → Encrypt backup** to transfer entries. Save the backup key in a password manager. The web app works offline after setup and imports calendar files. The Windows build is unsigned and may display an unknown-publisher warning.
 
 [Installation and checksums](docs/install.md) · [Planner guide](daymark/README.md) · [Set up the wallpaper](docs/install.md#wallpaper-engine) · [Phone preview](docs/phone.png) · [Calendar preview](docs/calendar.png)
 
@@ -21,6 +21,10 @@ A daily planner for school, work and everything in between. Put a study block ar
   <source media="(prefers-color-scheme: dark)" srcset="docs/today-dark.png">
   <img src="docs/today.png" alt="Daymark on January 1, showing a sample schedule, tasks and daily habits beneath an illustrated mountain range">
 </picture>
+
+## Private accounts in development
+
+The [account source and setup guide](accounts/README.md) include Gmail-only planner access, client-side encryption, cross-device sync and account deletion. The public downloads above use local storage while the account service is being set up. No planner data is automatically uploaded. [Report a security concern privately](SECURITY.md).
 
 ## Run locally
 

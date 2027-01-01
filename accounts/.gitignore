@@ -1,0 +1,16 @@
+.firebase/
+.firebaserc
+*-debug.log*
+firebase-debug.*
+.firebaserc.*
+.env*
+*.local.*
+*.service-account.*
+service-account*
+*.private.*
+public/
+demo/
+coverage/
+export/
+node_modules/
+work/

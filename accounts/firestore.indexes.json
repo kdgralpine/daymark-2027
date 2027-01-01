@@ -1,0 +1,8 @@
+{
+  "indexes": [],
+  "fieldOverrides": [
+    {"collectionGroup":"plans","fieldPath":"sealed","indexes":[]},
+    {"collectionGroup":"plans","fieldPath":"nonce","indexes":[]},
+    {"collectionGroup":"plans","fieldPath":"vault","indexes":[]}
+  ]
+}

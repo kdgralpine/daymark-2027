@@ -7,11 +7,64 @@ import { fileURLToPath } from "node:url";
 const dir = fileURLToPath(new URL(".", import.meta.url));
 const web = path.resolve(dir, "../daymark");
 const wpaper = path.resolve(dir, "../desktop/wallpaper");
-const app = path.join(dir, "work/app");
-const pages = path.join(dir, "work/pages");
+const check = process.argv[2] === "check";
+const buildRoot = path.join(dir, check ? "work/account-check" : "work");
+const app = path.join(buildRoot, "app");
+const pages = path.join(buildRoot, "pages");
 const manifest = JSON.parse(await fs.readFile(path.join(dir, "package.json"), "utf8"));
 const mode = process.argv[2] || "all";
-if (!["all", "pages", "windows"].includes(mode)) throw Error("Expected pages or windows");
+const accounts = path.resolve(dir, "../accounts");
+if (!["all", "pages", "windows", "demo", "cloud", "release", "check"].includes(mode))
+  throw Error("Unknown distribution target");
+const test = mode === "demo";
+const publish = ["cloud", "release"].includes(mode);
+const hosted = check
+  ? path.join(buildRoot, "hosted")
+  : path.join(accounts, test ? "demo" : "public");
+async function publicConfig() {
+  // Only the four public web client identifiers are accepted. Never copy a
+  // Firebase Admin key, service account JSON or arbitrary config into a build.
+  const data = JSON.parse(
+    await fs.readFile(path.join(accounts, "work/public-client.json"), "utf8"),
+  );
+  if (
+    String(data.projectId).startsWith("demo-") ||
+    !/^[a-z][a-z0-9-]{4,28}[a-z0-9]$/.test(data.projectId) ||
+    data.authDomain !== data.projectId + ".firebaseapp.com" ||
+    !/^1:\d+:web:[0-9a-f]+$/.test(data.appId) ||
+    !/^AIza[\w-]{35}$/.test(data.apiKey)
+  ) {
+    throw Error("Expected a public Firebase web app configuration");
+  }
+  const { apiKey, appId, authDomain, projectId } = data;
+  return { apiKey, appId, authDomain, projectId };
+}
+const config = publish
+  ? await publicConfig()
+  : check
+    ? {
+        projectId: "demo-build-check",
+        authDomain: "demo-build-check.firebaseapp.com",
+        apiKey: "local-build-check",
+        appId: "1:123456789:web:abcd",
+      }
+    : null;
+const desktopClient = check
+  ? "123456789-test.apps.googleusercontent.com"
+  : mode === "release"
+    ? process.env.DAYMARK_DESKTOP_CLIENT_ID || ""
+    : "";
+if (
+  desktopClient &&
+  (!/^\d+-[a-z0-9_-]+\.apps\.googleusercontent\.com$/.test(desktopClient) ||
+    !desktopClient.startsWith(config.appId.split(":")[1] + "-"))
+)
+  throw Error("Expected this Firebase project’s Desktop OAuth client ID");
+const home = config
+  ? "https://" + config.authDomain + "/"
+  : test
+    ? "http://127.0.0.1:18082/"
+    : "";
 const read = (file) => fs.readFile(path.join(dir, file), "utf8");
 const common = {
   absWorkingDir: dir,
@@ -29,6 +82,7 @@ const copy = async (from, to, names) => {
 
 async function notices(meta, out) {
   const packages = new Map();
+  const commonLicenses = new Map();
   for (const src of meta.flatMap((result) => Object.keys(result.metafile.inputs))) {
     if (!src.includes("node_modules/")) continue;
     const root = src.slice(0, src.lastIndexOf("node_modules/") + 13);
@@ -46,7 +100,10 @@ async function notices(meta, out) {
     const words = file
       ? await fs.readFile(path.join(folder, file), "utf8")
       : "See https://www.npmjs.com/package/" + name + "/v/" + version;
-    if (!file) console.warn("No standalone license found for", name);
+    if (!file && license === "Apache-2.0") {
+      if (!commonLicenses.has(license))
+        commonLicenses.set(license, await read("../accounts/apache-2.0.txt"));
+    } else if (!file) console.warn("No standalone license found for", name);
     packages.set(name, name + " " + version + " (" + license + ")\n" + words.trim());
   }
   await fs.writeFile(
@@ -54,6 +111,7 @@ async function notices(meta, out) {
     Array.from(packages.keys())
       .sort()
       .map((k) => packages.get(k))
+      .concat(Array.from(commonLicenses.values()))
       .join("\n\n------------------------------\n\n") + "\n",
   );
 }
@@ -73,9 +131,30 @@ async function client(target, out) {
     "icon-512.png",
   ];
   await copy(path.join(web, "public"), out, names);
-  const html = await read("index.html");
+  const privateApp = out === hosted || (target === "windows" && !!desktopClient);
+  let html = await read("index.html");
+  if (home)
+    html = html.replace(
+      "Your data stays on this device.",
+      "Use a separate local plan or sign in to sync a private account.",
+    );
+  if (privateApp) {
+    const endpoints = test
+      ? "http://127.0.0.1:19099 http://127.0.0.1:18081"
+      : "https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://firestore.googleapis.com";
+    html = html.replace("connect-src 'self'", "connect-src 'self' " + endpoints);
+    if (!test && target !== "windows") {
+      html = html
+        .replace("script-src 'self'", "script-src 'self' https://apis.google.com")
+        .replace("frame-src 'none'", "frame-src https://" + config.authDomain);
+    }
+  }
   await fs.writeFile(path.join(out, "index.html"), html);
-  const raw = (await read("../daymark/app/globals.css")) + "\n" + (await read("app.css"));
+  const raw =
+    (await read("../daymark/app/globals.css")) +
+    "\n" +
+    (await read("app.css")) +
+    (home ? "\n" + (await read("../accounts/src/account.css")) : "");
   const css = raw.replace(/url\((["']?)\//g, "url($1./");
   const style = await transform(css, {
     loader: "css",
@@ -91,6 +170,10 @@ async function client(target, out) {
   for (const icon of pwa.icons) icon.src = "." + icon.src;
   for (const shortcut of pwa.shortcuts) shortcut.url = "." + shortcut.url;
   await fs.writeFile(path.join(out, "manifest.webmanifest"), JSON.stringify(pwa, null, 2) + "\n");
+  if (privateApp) {
+    await copy(path.join(accounts, "src"), out, ["google-sign-in.png"]);
+    names.push("google-sign-in.png");
+  }
   const js = await build({
     ...common,
     entryPoints: ["client.tsx"],
@@ -99,28 +182,74 @@ async function client(target, out) {
     format: "iife",
     target: ["chrome112", "safari16.4"],
     minify: true,
-    define: { __DAYMARK_TARGET__: JSON.stringify(target), "process.env.NODE_ENV": '"production"' },
+    alias: {
+      "daymark-entry": privateApp
+        ? path.join(accounts, "src/AccountApp.jsx")
+        : path.join(dir, "local.tsx"),
+      "daymark-runtime": path.join(accounts, test ? "tests/runtime.mjs" : "src/runtime.mjs"),
+    },
+    define: {
+      __DAYMARK_TESTING__: JSON.stringify(test),
+      __DAYMARK_HOME__: JSON.stringify(home),
+      __DAYMARK_FIREBASE__: JSON.stringify(config),
+      __DAYMARK_TARGET__: JSON.stringify(target),
+      "process.env.NODE_ENV": '"production"',
+    },
     outfile: path.join(out, "planner.js"),
   });
+  if (!test) {
+    const inputs = Object.keys(js.metafile.inputs);
+    if (inputs.some((file) => /(^|\/)tests\//.test(file)))
+      throw Error("Test source included in production.");
+    if (!privateApp && inputs.some((file) => file.includes("@firebase/")))
+      throw Error("A local-only build imported Firebase.");
+    const output = await fs.readFile(path.join(out, "planner.js"), "utf8");
+    if (
+      /demo-person|demo-no-real-key|daymark-qa-|127\.0\.0\.1:(19099|18081|18082)|BEGIN PRIVATE KEY|private_key_id/.test(
+        output + html,
+      )
+    ) {
+      throw Error("Test or private configuration included in a distribution.");
+    }
+    if (!check && output.includes("demo-build-check"))
+      throw Error("Wrong configuration for release.");
+  }
   names.push("index.html", "planner.js", "planner.css", "manifest.webmanifest");
   return { js, names };
 }
 
-if (mode !== "windows") {
-  const { js, names } = await client("pages", pages);
-  await notices([js], pages);
+async function webVersion(out) {
+  const { js, names } = await client("pages", out);
+  await notices([js], out);
   const sw = await read("worker.js");
   const hash = createHash("sha256").update(sw);
-  for (const name of names) hash.update(name).update(await fs.readFile(path.join(pages, name)));
+  for (const name of names) hash.update(name).update(await fs.readFile(path.join(out, name)));
   const revision = hash.digest("hex").slice(0, 16);
   await fs.writeFile(
-    path.join(pages, "sw.js"),
+    path.join(out, "sw.js"),
     sw.replace("__REVISION__", revision).replace("__FILE_LIST__", JSON.stringify(names)),
   );
-  await fs.writeFile(path.join(pages, ".nojekyll"), "");
-  console.log("Built GitHub Pages", revision, "with", names.length, "offline assets");
+  if (out === pages) await fs.writeFile(path.join(pages, ".nojekyll"), "");
+  else await copy(accounts, out, ["privacy.html"]);
+  if (out === hosted) {
+    const permitted = new Set([...names, "privacy.html", "third-party-notices.txt", "sw.js"]);
+    for (const item of await fs.readdir(out, { withFileTypes: true })) {
+      if (!item.isFile() || !permitted.has(item.name))
+        throw Error("Unexpected hosting artifact. Review the output folder.");
+    }
+  }
+  console.log(
+    "Built",
+    out === pages ? "GitHub Pages" : test ? "local emulator app" : "private account app",
+    revision,
+    "with",
+    names.length,
+    "offline assets",
+  );
 }
-if (mode !== "pages") {
+if (publish || test || check) await webVersion(hosted);
+if (["all", "release", "pages", "check"].includes(mode)) await webVersion(pages);
+if (["all", "release", "windows", "check"].includes(mode)) {
   const { js } = await client("windows", path.join(app, "ui"));
   const pack = { ...manifest };
   for (const k of ["devDependencies", "scripts", "engines"]) delete pack[k];
@@ -144,7 +273,13 @@ if (mode !== "pages") {
     "newsreader.woff2",
     "newsreader-license.txt",
   ]);
-  await copy(dir, app, ["preload.cjs"]);
+  await fs.writeFile(
+    path.join(app, "preload.cjs"),
+    (await read("preload.cjs")).replace(
+      "__DAYMARK_LOGIN_ENABLED__",
+      JSON.stringify(!!desktopClient),
+    ),
+  );
   const main = await build({
     ...common,
     entryPoints: ["windows/main.mjs"],
@@ -152,6 +287,7 @@ if (mode !== "pages") {
     target: "node24",
     format: "cjs",
     external: ["electron"],
+    define: { __DAYMARK_DESKTOP_CLIENT__: JSON.stringify(desktopClient) },
     outfile: path.join(app, "main.cjs"),
     alias: {
       "cloudflare:workers": path.join(dir, "windows/database.mjs"),

@@ -595,6 +595,16 @@ b {
   color: var(--muted);
   min-height: 32px;
 }
+.backup-secret {
+  display: block;
+  padding: 12px;
+  border-radius: 9px;
+  background: var(--paper);
+  color: var(--text);
+  font-size: .94rem;
+  overflow-wrap: anywhere;
+  user-select: all;
+}
 .sample-mark:hover {
   color: var(--danger);
 }

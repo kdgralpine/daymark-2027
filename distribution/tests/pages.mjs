@@ -130,7 +130,10 @@ try {
   await peer.goto(base + "?date=2027-01-01");
   await peer.locator(".shell").waitFor();
   await btn(page, "Add new").click();
-  await page.locator("dialog").getByLabel("Title", { exact: true }).fill("Sample travel checklist");
+  await page
+    .locator("dialog")
+    .getByLabel("Title", { exact: true })
+    .fill("Sample travel checklist");
   await btn(page.locator("dialog"), "Add task").click();
   await page.getByText("Sample travel checklist", { exact: true }).first().waitFor();
   await peer.getByText("Sample travel checklist", { exact: true }).first().waitFor();
@@ -142,11 +145,36 @@ try {
   await page.goto(base + "?view=Settings");
   await page.getByText("Ready to open offline", { exact: true }).waitFor();
   const download = page.waitForEvent("download");
-  await btn(page, "Download backup").click();
+  await btn(page, "Download unencrypted JSON").click();
+  await btn(page, "Download readable file").click();
   const file = await download;
   const saved = JSON.parse(await fs.readFile(await file.path(), "utf8"));
   assert(saved.entries.some((e) => e.title === "Sample travel checklist"));
   assert(!saved.entries.some((e) => e.sample));
+  await btn(page, "Encrypt backup").click();
+  await btn(page, "Show key").click();
+  const code = await page.locator(".backup-secret").textContent();
+  assert.ok(/^DMB1-[a-zA-Z0-9_-]{43}$/.test(code));
+  await btn(page, "Hide key").click();
+  await page.getByLabel("Last 6 characters of the saved backup key").fill(code.slice(-6));
+  const transfer = page.waitForEvent("download");
+  await btn(page, "Save encrypted file").click();
+  const sealed = await fs.readFile(await (await transfer).path(), "utf8");
+  assert.equal(JSON.parse(sealed).format, "daymark-backup-encrypted-v1");
+  assert(!sealed.includes("Sample travel checklist") && !sealed.includes(code));
+  await page.getByLabel("Daymark backup", { exact: true }).setInputFiles({
+    name: "transfer.json",
+    mimeType: "application/json",
+    buffer: Buffer.from(sealed),
+  });
+  await page.getByLabel("Backup key", { exact: true }).fill("DMB1-" + "A".repeat(43));
+  await btn(page, "Preview backup").click();
+  await page.locator("dialog [role=alert]").waitFor();
+  await page.getByLabel("Backup key", { exact: true }).fill(code);
+  await btn(page, "Preview backup").click();
+  await btn(page, "Restore entries").waitFor();
+  await btn(page, "Cancel").click();
+  console.log("PASS encrypted portable backup, key enforcement, preview and cancel");
   await page.goto(base + "?setup=desktop");
   await page.locator("dialog").getByText("Get the Windows app", { exact: true }).waitFor();
   await page.goto(base + "?view=Connections");

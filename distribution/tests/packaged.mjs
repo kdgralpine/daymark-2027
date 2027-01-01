@@ -6,7 +6,9 @@ import { resolve, join } from "node:path";
 import { mkdtemp, readFile, stat, mkdir } from "node:fs/promises";
 import assert from "node:assert/strict";
 
-const qa = resolve("work/qa");
+const fixture = process.env.DAYMARK_QA_DIR || "qa";
+if (!/^qa(?:-[a-z0-9-]+)?$/.test(fixture)) throw Error("Expected a QA folder name");
+const qa = resolve("work", fixture);
 await mkdir(qa, { recursive: true });
 const selections = process.argv.slice(2);
 for (const label of selections.length ? selections : ["installed", "extracted"]) {

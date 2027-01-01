@@ -1,9 +1,11 @@
-import { app, BrowserWindow, dialog, Menu, nativeTheme, Notification, protocol, safeStorage, session, shell, Tray } from "electron";
+import { app, BrowserWindow, dialog, ipcMain, Menu, nativeTheme, Notification, protocol, safeStorage, session, shell, Tray } from "electron";
 import fs from "node:fs";
 import path from "node:path";
 import { internalRequest } from "./api.mjs";
 import { openDatabase } from "./database.mjs";
 import { createWallpaper } from "./wallpaper.mjs";
+import { googleLogin } from "./login.mjs";
+const googleClient = typeof __DAYMARK_DESKTOP_CLIENT__ === "undefined" ? "" : __DAYMARK_DESKTOP_CLIENT__;
 
 const appID="com.kdgralpine.daymark2027";
 const url="daymark://planner/";
@@ -128,6 +130,30 @@ async function start(){
       preload:path.join(resources,"preload.cjs")
     }
   });
+  if (googleClient) {
+    let attempt;
+    const authorized = event => {
+      const frame=event.senderFrame;
+      if (!frame || event.sender!==main.webContents || frame!==main.webContents.mainFrame || !isApp(frame.url)) return false;
+      return new URL(frame.url).pathname==="/";
+    };
+    ipcMain.handle("google-login",async event=>{
+      if (attempt || !authorized(event)) return null;
+      const request=new AbortController();
+      attempt=request;
+      try {
+        const id=await googleLogin(googleClient,link=>shell.openExternal(link),request.signal);
+        if(request.signal.aborted || !authorized(event))return null;
+        display();
+        return id;
+      } catch {return null;}
+      finally {if(attempt===request)attempt=null;}
+    });
+    ipcMain.on("cancel-google-login",event=>{if(authorized(event))attempt?.abort();});
+    main.webContents.on("did-start-navigation",(_event,_target,_inPlace,top)=>{if(top)attempt?.abort();});
+    main.webContents.on("render-process-gone",()=>attempt?.abort());
+    app.on("before-quit",()=>attempt?.abort());
+  }
   main.webContents.setWindowOpenHandler(({url:target})=>{
     external(target);return {action:"deny"};
   });

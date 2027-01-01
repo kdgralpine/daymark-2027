@@ -159,7 +159,8 @@ try {
   assert.match(fs.readFileSync(path, "utf8"), /BEGIN:VALARM/);
   await dialogClose();
   const data = page.waitForEvent("download");
-  await btn("Download backup").click();
+  await btn("Download unencrypted JSON").click();
+  await hit("Download readable file");
   const backup = JSON.parse(fs.readFileSync(await (await data).path(), "utf8"));
   assert.ok(backup.entries.some((t) => t.title === "My note"));
   assert.ok(!backup.entries.some((t) => t.sample));

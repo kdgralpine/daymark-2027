@@ -2,7 +2,7 @@
   "name": "daymark-2027-desktop",
   "productName": "Daymark 2027",
   "description": "A personal planner with local calendar feeds, tasks and an optional alpine wallpaper.",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "private": true,
   "author": "kdgralpine",
   "license": "UNLICENSED",
@@ -17,12 +17,20 @@
     "windows": "node build.mjs windows && electron-builder --config electron-builder.yml --win nsis zip --x64 --publish never",
     "test": "node --test tests/*.test.mjs",
     "test:windows": "node tests/windows.mjs",
+    "test:accounts": "node build.mjs check && node tests/account-build.mjs",
+    "release:accounts": "node build.mjs release",
     "test:pages": "node tests/pages.mjs --layouts",
     "checksums": "node checksums.mjs"
+  },
+  "overrides": {
+    "tar@7": "8.2.4",
+    "minimatch@9": "11.0.33",
+    "minimatch@10": "11.0.33",
+    "app-builder-lib": { "semver": "7.8.6" }
   },
   "devDependencies": {
     "electron": "45.8.3",
     "electron-builder": "26.18.0",
-    "esbuild": "0.28.0"
+    "esbuild": "0.28.2"
   }
 }

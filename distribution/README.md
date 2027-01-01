@@ -15,6 +15,10 @@ npm run build
 
 The two installation steps use separate lockfiles. The distribution build bundles the shared planner sources from `../daymark` and a fixed list of wallpaper assets from `../desktop`. The hosted site's settings and build products are excluded.
 
+## Account-enabled builds
+
+See the [separate Firebase setup and tests](../accounts/README.md). Ordinary builds have no account credentials or sign-in dependencies. Run `npm run test:accounts` to check the isolated release targets with placeholder configuration.
+
 ## Web app
 
 Run `npm run pages` to generate `work/pages/`. The manifest, service worker and assets use relative paths that work within the repository's GitHub Pages prefix. The service worker caches the public app shell and keeps its cache names separate from other projects. It does not cache calendar feeds or exports.

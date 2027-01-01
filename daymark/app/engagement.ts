@@ -22,7 +22,9 @@ const initialDevice: DeviceOptions = {
   quietEnd: "07:00",
   sound: true,
 };
+const temporary = new Map<string, unknown>();
 function read<T>(key: string, fallback: T): T {
+  if (key.startsWith("daymark.locked.")) return (temporary.get(key) as T) ?? fallback;
   try {
     return JSON.parse(localStorage.getItem(key) || "null") ?? fallback;
   } catch {
@@ -30,6 +32,10 @@ function read<T>(key: string, fallback: T): T {
   }
 }
 function save(key: string, v: unknown) {
+  if (key.startsWith("daymark.locked.")) {
+    temporary.set(key, v);
+    return;
+  }
   try {
     localStorage.setItem(key, JSON.stringify(v));
   } catch {
@@ -95,6 +101,13 @@ type Input = Pick<
 >;
 export function useEngagement({ store, notify, entries, now, prefs, commit, go, date }: Input) {
   const key = store.storageKey + ".device";
+  useEffect(
+    () => () => {
+      if (!store.protected) return;
+      for (const name of [key, key + ".timer", key + ".recent"]) temporary.delete(name);
+    },
+    [key, store],
+  );
   const [device, setOptions] = useState(() => read(key, initialDevice));
   const [timer, setClock] = useState<TimerState | null>(() => read(key + ".timer", null));
   const [seconds, setSeconds] = useState(() =>
@@ -211,12 +224,18 @@ export function useEngagement({ store, notify, entries, now, prefs, commit, go, 
     );
     if (elapsed >= timer.total && !isQuiet(now.time, device)) {
       if (device.sound) ping();
-      if (device.enabled) void desktopAlert(title, timer.label, "focus", "/?view=Focus");
+      if (device.enabled)
+        void desktopAlert(
+          title,
+          store.protected ? "Open Daymark to continue." : timer.label,
+          "focus",
+          "/?view=Focus",
+        );
     }
     queueMicrotask(() => {
       finishing.current = false;
     });
-  }, [timer, device, commit, notify, now, prefs, setTimer, go]);
+  }, [timer, device, commit, notify, now, prefs, setTimer, go, store.protected]);
   useEffect(() => {
     if (!timer?.until || !date) return;
     const update = () => {
@@ -258,7 +277,15 @@ export function useEngagement({ store, notify, entries, now, prefs, commit, go, 
         fn: snooze ? again : () => go("Today", now.date),
         expire: 20000,
       });
-      if (device.enabled) void desktopAlert(title, body, id, link);
+      if (device.enabled) {
+        if (store.protected)
+          void desktopAlert(
+            "Daymark reminder",
+            "Open your private planner for details.",
+            "daymark-private",
+          );
+        else void desktopAlert(title, body, id, link);
+      }
       if (device.enabled && device.sound) ping();
     };
     const items = entries.filter(isItem).filter((x) => !x.sample);
@@ -306,6 +333,6 @@ export function useEngagement({ store, notify, entries, now, prefs, commit, go, 
         );
       }
     }
-  }, [device, now, entries, notify, date, key, go, prefs]);
+  }, [device, now, entries, notify, date, key, go, prefs, store.protected]);
   return { device, setDevice, timer, setTimer, seconds, focus, finish };
 }

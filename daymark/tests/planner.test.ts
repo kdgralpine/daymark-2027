@@ -17,6 +17,7 @@ import { calendarText, planBrief } from "../lib/export";
 import { normalizeLink } from "../lib/feeds";
 import { parseQuick, splitOccurrence } from "../lib/quick";
 import { mergeFields } from "../lib/sync";
+import { encryptedBackup, newBackupKey, openBackup, previewBackup } from "../lib/backup";
 
 const prefs = defaultPrefs("", "America/Denver");
 const date = "2027-01-01";
@@ -24,6 +25,23 @@ const ics = (body: string) =>
   ["BEGIN:VCALENDAR", "VERSION:2.0", body.trim(), "END:VCALENDAR"]
     .join("\n")
     .replaceAll("\n", "\r\n");
+test("Encrypted backup restores private entries, drops samples, and rejects wrong keys and damaged files", async () => {
+  const entry = makeItem("task", date, { title: "Entry 🏔️", notes: "Sample private text" });
+  const sampleEntry = makeItem("event", date, { title: "Sample event", sample: true });
+  const key = newBackupKey();
+  const json = await encryptedBackup([prefs, entry, sampleEntry], key);
+  assert.ok(!json.includes(entry.notes) && !json.includes(key));
+  const envelope = JSON.parse(json);
+  assert.deepEqual(await openBackup(envelope, key), [prefs, entry]);
+  await assert.rejects(openBackup(envelope, newBackupKey()));
+  await assert.rejects(openBackup(envelope, key.replace("DMB1-", "DM1-")));
+  await assert.rejects(openBackup({ ...envelope, vault: "0".repeat(32) }, key));
+  await assert.rejects(openBackup({ ...envelope, sealed: envelope.sealed.slice(0, -4) }, key));
+  assert.throws(() => previewBackup({ format: "daymark-v1", entries: [entry, entry] }));
+  assert.throws(() =>
+    previewBackup({ format: "daymark-v1", entries: [{ ...entry, id: "__proto__" }] }),
+  );
+});
 const sample = ics(
   "BEGIN:VEVENT\nUID:assignment-142\nSUMMARY:Proposal\\, first draft\nDTSTART:20270101T190000Z\nDTEND:20270101T190000Z\nURL:https://school.instructure.com/courses/33/assignments/42\nEND:VEVENT",
 );
@@ -82,7 +100,10 @@ test("Planner respects occupied slots and keeps overflow untimed", () => {
     makeItem("task", date, { title: "Big task", minutes: 30, id: "task", priority: 2 }),
     makeItem("task", date, { title: "Longer", minutes: 75, id: "long", priority: 1 }),
   ];
-  const result = planDay(items, date, ["brief", "task", "long"], { start: "08:00", end: "10:00" });
+  const result = planDay(items, date, ["brief", "task", "long"], {
+    start: "08:00",
+    end: "10:00",
+  });
   assert.deepEqual(
     result.map((x) => [x.item.id, x.time]),
     [
@@ -94,14 +115,17 @@ test("Planner respects occupied slots and keeps overflow untimed", () => {
   assert.equal(planDay(items, date, ["brief"], prefs, { date, time: "09:41" })[0].time, "09:45");
 });
 test("Quick capture separates title, time, date, calendar, priority and estimate", () => {
-  assert.deepEqual(parseQuick("Study tomorrow at 4pm for 45m #School !high", date, initialLists), {
-    title: "Study",
-    date: "2027-01-02",
-    time: "16:00",
-    minutes: 45,
-    list: "school",
-    priority: 2,
-  });
+  assert.deepEqual(
+    parseQuick("Study tomorrow at 4pm for 45m #School !high", date, initialLists),
+    {
+      title: "Study",
+      date: "2027-01-02",
+      time: "16:00",
+      minutes: 45,
+      list: "school",
+      priority: 2,
+    },
+  );
 });
 test("Habit streak skips rest days and preserves an unfinished today", () => {
   const habit = {

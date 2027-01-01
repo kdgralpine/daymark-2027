@@ -1,5 +1,5 @@
 // Offline Worker integration test. The database, identity, provider responses and all keys are local fixtures.
-import { Miniflare } from "miniflare";
+import { Miniflare, convertV4MiniflareOptions } from "miniflare";
 import { build } from "esbuild";
 import { randomBytes } from "node:crypto";
 import fs from "node:fs";
@@ -42,55 +42,59 @@ let callCount = 0,
   markReady;
 let update = 1,
   lastRequest = "";
-const mf = new Miniflare({
-  modules: true,
-  script: bundle.outputFiles[0].text,
-  compatibilityDate: "2025-02-01",
-  d1Databases: ["DB"],
-  bindings: { FEED_KEY: randomBytes(32).toString("base64") },
-  outboundService: async (req) => {
-    lastRequest = req.url;
-    callCount++;
-    if (pauseNext) {
-      pauseNext = false;
-      await new Promise((resolve) => {
-        release = resolve;
-        markReady();
+const mf = new Miniflare(
+  convertV4MiniflareOptions({
+    modules: true,
+    script: bundle.outputFiles[0].text,
+    compatibilityDate: "2025-02-01",
+    d1Databases: ["DB"],
+    bindings: { FEED_KEY: randomBytes(32).toString("base64") },
+    outboundService: async (req) => {
+      lastRequest = req.url;
+      callCount++;
+      if (pauseNext) {
+        pauseNext = false;
+        await new Promise((resolve) => {
+          release = resolve;
+          markReady();
+        });
+      }
+      if (!Object.values(forms).includes(req.url))
+        return new Response("not in fixture", { status: 403 });
+      if (update === 4)
+        return new Response(null, {
+          status: 302,
+          headers: { Location: "https://example.invalid/redirect" },
+        });
+      if (update === 3) return new Response("offline", { status: 502 });
+      const content = [
+        "BEGIN:VCALENDAR",
+        "VERSION:2.0",
+        "BEGIN:VEVENT",
+        "UID:sample-assignment",
+        ...(update === 5 ? ["STATUS:CANCELLED"] : []),
+        "SUMMARY:Sample " + update,
+        update === 2 ? "DTSTART:20270401T130000Z" : "DTSTART:20270401T120000Z",
+        "DTEND:20270401T160000Z",
+        "END:VEVENT",
+        ...(update === 6 ? ["BEGIN:VEVENT", "UID:skipped", "END:VEVENT"] : []),
+        "END:VCALENDAR",
+      ].join("\r\n");
+      return new Response(content, {
+        headers: { "Content-Type": "text/calendar" },
       });
-    }
-    if (!Object.values(forms).includes(req.url))
-      return new Response("not in fixture", { status: 403 });
-    if (update === 4)
-      return new Response(null, {
-        status: 302,
-        headers: { Location: "https://example.invalid/redirect" },
-      });
-    if (update === 3) return new Response("offline", { status: 502 });
-    const content = [
-      "BEGIN:VCALENDAR",
-      "VERSION:2.0",
-      "BEGIN:VEVENT",
-      "UID:sample-assignment",
-      ...(update === 5 ? ["STATUS:CANCELLED"] : []),
-      "SUMMARY:Sample " + update,
-      update === 2 ? "DTSTART:20270401T130000Z" : "DTSTART:20270401T120000Z",
-      "DTEND:20270401T160000Z",
-      "END:VEVENT",
-      ...(update === 6 ? ["BEGIN:VEVENT", "UID:skipped", "END:VEVENT"] : []),
-      "END:VCALENDAR",
-    ].join("\r\n");
-    return new Response(content, {
-      headers: { "Content-Type": "text/calendar" },
-    });
-  },
-});
+    },
+  }),
+);
 try {
   const db = await mf.getD1Database("DB");
   for (const file of fs
     .readdirSync("drizzle")
     .filter((f) => f.endsWith(".sql"))
     .sort())
-    for (const sql of fs.readFileSync("drizzle/" + file, "utf8").split("--> statement-breakpoint"))
+    for (const sql of fs
+      .readFileSync("drizzle/" + file, "utf8")
+      .split("--> statement-breakpoint"))
       if (sql.trim()) await db.prepare(sql.trim()).run();
   const endpoint = "http://localhost/api/feeds";
   const run = async (data, code = 200, user = "test-user") => {
@@ -138,7 +142,8 @@ try {
     await run({ provider, action: "refresh" }, 502);
     assert.equal(lastRequest, link);
     assert(
-      (await run()).feeds.find((f) => f.provider === provider).lastSuccess === refresh.lastSuccess,
+      (await run()).feeds.find((f) => f.provider === provider).lastSuccess ===
+        refresh.lastSuccess,
     );
     await run({ provider, action: "disconnect" });
     assert.equal((await run()).feeds.length, 0);
@@ -262,7 +267,8 @@ try {
   const revoked = await run();
   assert(!revoked.linked && !revoked.feeds[0].desktop);
   assert.equal(
-    (await db.prepare("SELECT desktop_key FROM feeds WHERE owner='test-user'").first()).desktop_key,
+    (await db.prepare("SELECT desktop_key FROM feeds WHERE owner='test-user'").first())
+      .desktop_key,
     null,
   );
 } finally {

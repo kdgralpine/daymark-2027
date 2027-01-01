@@ -62,6 +62,7 @@ import { useFeeds } from "./useFeeds";
 import { warmOffline } from "@/lib/device";
 import { localApp, windowsApp, pagesApp, statusLabel } from "@/lib/platform";
 import { InstallShortcut } from "./Install";
+import { AccountShortcut, useAccount } from "./Account";
 
 const pages = Object.keys(icons) as Page[];
 const startPage = (p: string | null): Page =>
@@ -71,6 +72,7 @@ const isDate = (s: string | null): s is string =>
   !!s && dateRE.test(s) && iso(new Date(s + "T12:00:00")) === s;
 
 function Sidebar({ drawer, hide }: { drawer: boolean; hide: () => void }) {
+  const account = useAccount();
   const {
     page,
     go,
@@ -177,16 +179,17 @@ function Sidebar({ drawer, hide }: { drawer: boolean; hide: () => void }) {
           <button
             className="account"
             onClick={() => {
-              go("Settings");
+              if (account) account.open();
+              else go("Settings");
               hide();
             }}
           >
             <span className="avatar">{initials || <Sun size={20} />}</span>
             <span>
-              <strong>{name || "My planner"}</strong>
+              <strong>{name || (account?.signed ? "Private planner" : "My planner")}</strong>
               <small className={"s-" + status.split(" ")[0]}>
                 <StatusIcon status={status} />
-                {statusLabel(status)}
+                {account?.signed ? status : statusLabel(status)}
               </small>
             </span>
             <ChevronDown size={16} />
@@ -244,6 +247,7 @@ function TopBar({
         )}
       </div>
       <div className="tools-right">
+        <AccountShortcut />
         {pagesApp && <InstallShortcut />}
         {timer && page !== "Focus" && (
           <button onClick={() => go("Focus")} className="timer-link">
@@ -310,8 +314,14 @@ function BottomNav({ show }: { show: () => void }) {
     </nav>
   );
 }
-export default function Planner({ person }: { person: Person }) {
-  const [store] = useState(() => new PlannerStore(person));
+export default function Planner({
+  person,
+  accountStore,
+}: {
+  person: Person;
+  accountStore?: PlannerStore;
+}) {
+  const [store] = useState(() => accountStore ?? new PlannerStore(person));
   const { entries, status, ready, message } = useSyncExternalStore(
     store.subscribe,
     store.get,
@@ -381,7 +391,9 @@ export default function Planner({ person }: { person: Person }) {
   const habits = useMemo(() => entries.filter((e): e is Habit => e.kind === "habit"), [entries]);
   const updates = useMemo(
     () =>
-      entries.filter((e): e is Update => e.kind === "update").sort((a, b) => b.created - a.created),
+      entries
+        .filter((e): e is Update => e.kind === "update")
+        .sort((a, b) => b.created - a.created),
     [entries],
   );
   const notes = useMemo(
@@ -551,7 +563,11 @@ export default function Planner({ person }: { person: Person }) {
         const setup = params.get("setup");
         if (setup === "w2w" || setup === "canvas" || setup === "teams") {
           setPage(setup === "w2w" ? "Work shifts" : "Connections");
-          open({ type: "feed", provider: setup });
+          open(
+            pagesApp || store.protected
+              ? { type: "import", source: setup }
+              : { type: "feed", provider: setup },
+          );
         } else if (setup === "import-w2w") {
           setPage("Work shifts");
           open({ type: "import", source: "w2w" });
@@ -560,7 +576,9 @@ export default function Planner({ person }: { person: Person }) {
           open({ type: "desktop" });
         } else if (setup === "watch" || setup === "devices" || setup === "alerts") {
           setPage("Connections");
-          open({ type: setup === "watch" ? "export" : setup === "devices" ? "install" : "alerts" });
+          open({
+            type: setup === "watch" ? "export" : setup === "devices" ? "install" : "alerts",
+          });
         } else setPage(startPage(params.get("view")));
         if (params.get("add") === "task") create("task", shown);
         if (params.get("item")) {
@@ -621,7 +639,8 @@ export default function Planner({ person }: { person: Person }) {
   }, [create, layer, notify]);
   useEffect(() => {
     function keys(e: KeyboardEvent) {
-      if (e.defaultPrevented || e.isComposing || layer) return;
+      if (e.defaultPrevented || e.isComposing || layer || document.querySelector("dialog[open]"))
+        return;
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
         e.preventDefault();
         open({ type: "search" });

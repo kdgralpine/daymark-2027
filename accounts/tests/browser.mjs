@@ -1,0 +1,270 @@
+import assert from "node:assert/strict";
+import { createServer } from "node:http";
+import { once } from "node:events";
+import { mkdir, readFile } from "node:fs/promises";
+import { fileURLToPath } from "node:url";
+import { chromium } from "../../daymark/node_modules/playwright-core/index.mjs";
+
+const root = new URL("../demo/", import.meta.url);
+const out = new URL("../work/screens/", import.meta.url);
+const origin = "http://127.0.0.1:18082/";
+const btn = (p, name) => p.getByRole("button", { name, exact: true });
+const media = {
+  html: "text/html; charset=utf-8",
+  js: "text/javascript",
+  css: "text/css",
+  txt: "text/plain",
+  webmanifest: "application/manifest+json",
+  png: "image/png",
+  ico: "image/x-icon",
+  webp: "image/webp",
+  woff2: "font/woff2",
+  svg: "image/svg+xml",
+};
+const server = createServer(async (req, res) => {
+  try {
+    if (req.headers.host !== "127.0.0.1:18082") throw Error("test host");
+    const file = new URL(req.url, origin).pathname.slice(1) || "index.html";
+    if (process.env.DAYMARK_QA_TRACE) console.log(file);
+    if (!/^[a-zA-Z0-9._-]+$/.test(file)) throw Error("test route");
+    const content = await readFile(new URL(file, root));
+    res.writeHead(200, {
+      "Content-Type": media[file.split(".").at(-1)],
+      "Cache-Control": "no-cache",
+      "X-Frame-Options": "DENY",
+      "X-Content-Type-Options": "nosniff",
+    });
+    res.end(content);
+  } catch {
+    res.writeHead(404);
+    res.end();
+  }
+});
+await mkdir(out, { recursive: true });
+server.listen(18082, "127.0.0.1");
+await once(server, "listening");
+const browser = await chromium.launch({ channel: "chrome", headless: true });
+const sample = "daymark-qa-" + crypto.randomUUID().slice(0, 9);
+const errors = [];
+const pages = [];
+const log = (text) => console.log("PASS", text);
+const screenshot = (page, file) =>
+  page.screenshot({ path: fileURLToPath(new URL(file + ".png", out)), animations: "disabled" });
+async function device(person = sample, width = 1360, height = 850) {
+  const context = await browser.newContext({
+    viewport: { width, height },
+    locale: "en-US",
+    timezoneId: "America/Chicago",
+  });
+  const page = await context.newPage();
+  pages.push(page);
+  page.setDefaultTimeout(12000);
+  page.setDefaultNavigationTimeout(45000);
+  page.on("pageerror", (err) => errors.push(err.name + ": " + err.message.slice(0, 135)));
+  page.on("console", (event) => {
+    if (event.text().startsWith("daymark-qa-")) console.log(event.text().slice(0, 90));
+    if (event.type() === "error" && /security policy|uncaught|error #/i.test(event.text()))
+      errors.push(event.text().slice(0, 110));
+  });
+  const outside = new Set();
+  page.on("request", (req) => {
+    const uri = new URL(req.url());
+    if (/^https?:$/.test(uri.protocol) && !["127.0.0.1"].includes(uri.hostname))
+      outside.add(uri.hostname);
+  });
+  await page.addInitScript((person) => sessionStorage.setItem("demo-person", person), person);
+  await page.goto(origin, { waitUntil: "domcontentloaded" });
+  await btn(page, "Sign in with Google").waitFor();
+  assert.equal(outside.size, 0);
+  return page;
+}
+async function fits(page) {
+  assert.ok(
+    await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1),
+    "horizontal overflow",
+  );
+}
+const waitPlan = (p) => btn(p, "Manage private account").waitFor();
+async function enter(page, key) {
+  await page.getByLabel("Recovery key", { exact: true }).fill(key);
+  await btn(page, "Unlock planner").click();
+}
+async function create(page, remember = false) {
+  await btn(page, "Sign in with Google").click();
+  await btn(page, "Show").waitFor();
+  await fits(page);
+  await btn(page, "Show").click();
+  const code = await page.locator(".dm-key code").textContent();
+  assert.ok(/^DM1-[a-zA-Z0-9_-]{43}$/.test(code), "invalid recovery key");
+  await btn(page, "Hide").click();
+  assert.equal(await page.getByText(code, { exact: true }).count(), 0);
+  if (remember) await page.getByLabel(/Remember my key/).check();
+  await page.getByLabel(/last 6/).fill(code.slice(-6));
+  await btn(page, "Create private planner").click();
+  await waitPlan(page);
+  return code;
+}
+async function task(page, title) {
+  await btn(page, "Add new").click();
+  await page.locator("dialog").getByLabel("Title", { exact: true }).fill(title);
+  await btn(page.locator("dialog"), "Add task").click();
+  await page.getByText(title, { exact: true }).first().waitFor();
+}
+async function manage(page) {
+  await btn(page, "Manage private account").click();
+  await btn(page, "Delete account").waitFor();
+}
+async function cleanup(page) {
+  await manage(page);
+  await btn(page, "Delete account").click();
+  await page.getByLabel(/Type DELETE/).fill("DELETE");
+  await btn(page, "Verify with Google and delete").click();
+  await page.getByRole("heading", { name: "Account deleted" }).waitFor();
+}
+const safe = (text) =>
+  String(text)
+    .replace(/DM1-[\w-]+/g, "[test key]")
+    .replace(/daymark-qa-[\w.-]+@gmail\.com/g, "[demo address]");
+try {
+  let desk = await device();
+  const phone = await device(sample, 390, 844);
+  await fits(desk);
+  await fits(phone);
+  await screenshot(desk, "welcome");
+  await screenshot(phone, "welcome-phone");
+  log("desktop and iPhone welcome screens");
+  const recovery = await create(desk, true);
+  await fits(desk);
+  await screenshot(desk, "planner");
+  log("new account creates a separate, sample-free plan");
+  await btn(phone, "Sign in with Google").click();
+  await phone.getByLabel("Recovery key", { exact: true }).waitFor();
+  await fits(phone);
+  await screenshot(phone, "unlock-phone");
+  await enter(phone, "DM1-" + "A".repeat(43));
+  await phone.getByRole("alert").filter({ hasText: "didn’t open" }).waitFor();
+  await enter(phone, recovery);
+  await waitPlan(phone);
+  await fits(phone);
+  await phone.locator(".sync-warning").waitFor({ state: "hidden" });
+  await screenshot(phone, "phone");
+  log("second device rejects wrong key and opens correct key");
+  const title = "A synthetic cross-device task";
+  await task(desk, title);
+  await phone.getByText(title, { exact: true }).first().waitFor();
+  log("realtime encrypted task transfer");
+  const secondTitle = "Second test-device task";
+  const thirdTitle = "Concurrent desktop task";
+  await Promise.all([task(phone, secondTitle), task(desk, thirdTitle)]);
+  await Promise.all([
+    desk.getByText(secondTitle, { exact: true }).first().waitFor(),
+    phone.getByText(thirdTitle, { exact: true }).first().waitFor(),
+  ]);
+  log("simultaneous independent edits converge on both devices");
+  const interrupted = "Synthetic interrupted offline task";
+  await desk.context().setOffline(true);
+  await task(desk, interrupted);
+  await desk.getByText(/Unsynced edits are encrypted/).waitFor();
+  const draft = await desk.evaluate(async () => {
+    const db = await new Promise((resolve, reject) => {
+      const req = indexedDB.open("daymark-protected-v1");
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = reject;
+    });
+    const result = await new Promise((resolve, reject) => {
+      const request = db.transaction("drafts").objectStore("drafts").getAll();
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = reject;
+    });
+    db.close();
+    return result.map((row) => ({
+      fields: Object.keys(row).sort(),
+      binary: row.sealed instanceof Uint8Array,
+    }));
+  });
+  assert.deepEqual(draft, [
+    { fields: ["nonce", "revision", "sealed", "vault", "version"], binary: true },
+  ]);
+  await manage(desk);
+  await btn(desk, "Sign out and forget key").click();
+  await btn(desk, "Return to planner").click();
+  assert.ok(await desk.getByText(interrupted, { exact: true }).first().isVisible());
+  const ctx = desk.context();
+  await desk.close({ runBeforeUnload: false });
+  await ctx.setOffline(false);
+  desk = await ctx.newPage();
+  pages.push(desk);
+  desk.setDefaultTimeout(12000);
+  await desk.addInitScript((person) => sessionStorage.setItem("demo-person", person), sample);
+  await desk.goto(origin);
+  await btn(desk, "Sign in with Google").click();
+  await btn(desk, "Recover edits").click();
+  await waitPlan(desk);
+  await phone.getByText(interrupted, { exact: true }).first().waitFor();
+  log("encrypted offline outbox, sign-out warning and recovery after a tab closes");
+  const unwanted = await desk.evaluate(
+    ({ recovery, title }) => {
+      const raw = JSON.stringify([localStorage, sessionStorage]);
+      return [title, recovery].some((v) => raw.includes(v));
+    },
+    { recovery, title },
+  );
+  assert.equal(unwanted, false);
+  log("no planner text or recovery string in web storage");
+  const other = await device(sample + "other", 768, 1024);
+  await create(other);
+  assert.equal(await other.getByText(title).count(), 0);
+  await fits(other);
+  await cleanup(other);
+  log("a different Gmail user gets a separate plan and can delete it");
+  const denied = await device("workspace");
+  await btn(denied, "Sign in with Google").click();
+  await denied.getByRole("alert").filter({ hasText: "personal @gmail.com" }).waitFor();
+  log("non-Gmail Google identity rejected");
+  await desk.reload();
+  await btn(desk, "Sign in with Google").click();
+  await waitPlan(desk);
+  await desk.getByText(title, { exact: true }).first().waitFor();
+  log("remembered device still requires Google sign-in");
+  await manage(desk);
+  await btn(desk, "Sign out and forget key").click();
+  await btn(desk, "Sign in with Google").click();
+  await desk.getByLabel("Recovery key", { exact: true }).waitFor();
+  await enter(desk, recovery);
+  await waitPlan(desk);
+  log("explicit sign-out removes device key");
+  await manage(desk);
+  await btn(desk, "Sign out").click();
+  await btn(desk, "Use this device only").click();
+  await btn(desk, "Sign in to sync").waitFor();
+  assert.equal(await desk.getByText(title).count(), 0);
+  await task(desk, "Guest-only demo task");
+  await btn(desk, "Sign in to sync").click();
+  await btn(desk, "Sign in with Google").click();
+  await enter(desk, recovery);
+  await waitPlan(desk);
+  assert.equal(await desk.getByText("Guest-only demo task").count(), 0);
+  await desk.getByText(title, { exact: true }).first().waitFor();
+  log("guest items remain separate on the same browser");
+  await cleanup(desk);
+  await btn(phone, "Sign in with Google").waitFor();
+  assert.equal(await phone.getByText(title).count(), 0);
+  log("account deletion closes the other online device");
+  if (errors.length) throw Error(safe(errors.join(" · ")).slice(0, 400));
+} catch (error) {
+  for (const [i, page] of pages.entries()) {
+    if (page.isClosed()) continue;
+    const body = await page
+      .locator("body")
+      .innerText()
+      .catch(() => "unavailable");
+    console.error("Device", i, safe(body).slice(0, 220), safe(body).slice(-125));
+  }
+  console.error("Browser errors", safe(errors.slice(0, 4)));
+  console.error(safe(error.stack).slice(0, 700));
+  process.exitCode = 1;
+} finally {
+  await browser.close();
+  server.close();
+  server.closeAllConnections();
+}

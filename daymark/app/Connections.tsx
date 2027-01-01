@@ -11,6 +11,7 @@ import {
   ExternalLink,
   FileUp,
   Keyboard,
+  LockKeyhole,
   Link2,
   LogOut,
   MessageCircle,
@@ -39,7 +40,6 @@ import {
   type Source,
   sourceName,
   entrySchema,
-  validRecord,
   type Entry,
   type Prefs,
   put,
@@ -48,6 +48,9 @@ import {
 import { addDays, md, displayTime, diffDays, forYear } from "@/lib/dates";
 import { download, planBrief, downloadCalendar, checkInCalendar } from "@/lib/export";
 import { normalizeLink, type Provider } from "@/lib/feeds";
+import BackupDialog, { type FileAction } from "./BackupDialog";
+import { encryptedFormat, previewBackup } from "@/lib/backup";
+import { AccountSettings, useAccount } from "./Account";
 import { warmOffline } from "@/lib/device";
 import { desktopAlert, prepareSound } from "./engagement";
 import type { ImportBatch } from "@/lib/import";
@@ -88,7 +91,8 @@ function Service({
   );
 }
 function CalendarService({ provider }: { provider: Provider }) {
-  const { feeds, open } = usePlanner();
+  const { feeds, open, store } = usePlanner();
+  const importOnly = pagesApp || store.protected;
   const calendar = feeds.infos.find((f) => f.provider === provider);
   const active = feeds.busy.includes(provider);
   return (
@@ -96,7 +100,7 @@ function CalendarService({ provider }: { provider: Provider }) {
       title={sourceName[provider]}
       icon={<FeedIcon source={provider} size={34} />}
       subtitle={
-        pagesApp
+        importOnly
           ? provider === "w2w"
             ? "Bring in published shifts from a .vcs or .ics file."
             : provider === "canvas"
@@ -108,8 +112,10 @@ function CalendarService({ provider }: { provider: Provider }) {
               ? "Assignments, due dates and class events from your Canvas Calendar Feed."
               : "Meetings and schedule changes from your Outlook calendar. Teams chat stays in Teams."
       }
-      action={pagesApp ? "Import" : calendar ? "Manage" : "Connect"}
-      fn={() => open(pagesApp ? { type: "import", source: provider } : { type: "feed", provider })}
+      action={importOnly ? "Import" : calendar ? "Manage" : "Connect"}
+      fn={() =>
+        open(importOnly ? { type: "import", source: provider } : { type: "feed", provider })
+      }
     >
       {calendar && (
         <div className="feed-status">
@@ -156,11 +162,13 @@ export function Connections() {
           </button>
         </PanelHead>
         <p className="hint">
-          {pagesApp
-            ? "Import a calendar file to add events. Reimport the latest file for changes. The Windows app also supports live feeds."
-            : windowsApp
-              ? "Daymark checks linked calendars about every 15 minutes while the app is running, including in the tray. Calendar providers may publish updates later."
-              : "Daymark checks feeds about every 15 minutes while open. With a linked PC, you can also check them while the browser is closed. Some calendars publish updates later."}
+          {store.protected
+            ? "Imported entries sync with this account. Live feed addresses stay with the local Windows planner."
+            : pagesApp
+              ? "Import a calendar file to add events. Reimport the latest file for changes. The Windows app also supports live feeds."
+              : windowsApp
+                ? "Daymark checks linked calendars about every 15 minutes while the app is running, including in the tray. Calendar providers may publish updates later."
+                : "Daymark checks feeds about every 15 minutes while open. With a linked PC, you can also check them while the browser is closed. Some calendars publish updates later."}
         </p>
         <CalendarService provider="canvas" />
         <CalendarService provider="teams" />
@@ -179,11 +187,13 @@ export function Connections() {
           icon={<MonitorSmartphone />}
           title="Phone, tablet & computer"
           subtitle={
-            localApp
-              ? "Each device keeps its own plan. Use a private backup to transfer your entries."
-              : person
-                ? "Open this private planner with the same ChatGPT account on each device."
-                : "This local preview saves to this browser. Use the private hosted version for sync."
+            store.protected
+              ? "Use the same Gmail address and recovery key to open this plan on another device."
+              : localApp
+                ? "Each device keeps its own plan. Use a private backup to transfer your entries."
+                : person
+                  ? "Open this private planner with the same ChatGPT account on each device."
+                  : "This local preview saves to this browser. Use the private hosted version for sync."
           }
           action="Set up"
           fn={() => open({ type: "install" })}
@@ -191,11 +201,11 @@ export function Connections() {
           <div className="feed-status">
             <span>
               <StatusIcon status={status} />
-              {statusLabel(status)}
+              {store.protected ? status : statusLabel(status)}
             </span>
-            {person && (
+            {(person || store.protected) && (
               <button className="text-link" onClick={store.sync}>
-                {windowsApp ? "Save now" : "Sync now"}
+                {windowsApp && !store.protected ? "Save now" : "Sync now"}
               </button>
             )}
           </div>
@@ -203,7 +213,11 @@ export function Connections() {
         <Service
           icon={<Monitor />}
           title="Wallpaper Engine"
-          subtitle="View your day and check off tasks and habits from your Windows desktop."
+          subtitle={
+            store.protected
+              ? "Wallpaper Engine displays the local Windows planner. Private account entries stay off the wallpaper."
+              : "View your day and check off tasks and habits from your Windows desktop."
+          }
           action="Manage"
           fn={() => open({ type: "desktop" })}
         />
@@ -373,8 +387,8 @@ function FeedDialog({ provider }: { provider: Provider }) {
                 , select the new schedule calendar and open <strong>Integrate calendar</strong>.
               </li>
               <li>
-                Copy the <strong>Secret address in iCal format</strong> into this private form. Keep
-                the address private. If it’s unavailable, use the VCAL file from My Schedule.
+                Copy the <strong>Secret address in iCal format</strong> into this private form.
+                Keep the address private. If it’s unavailable, use the VCAL file from My Schedule.
               </li>
             </ol>
           ) : canvas ? (
@@ -389,12 +403,13 @@ function FeedDialog({ provider }: { provider: Provider }) {
           ) : (
             <ol className="instructions">
               <li>
-                In Outlook on the web, open <strong>Settings → Calendar → Shared calendars</strong>.
+                In Outlook on the web, open{" "}
+                <strong>Settings → Calendar → Shared calendars</strong>.
               </li>
               <li>
                 If your organization allows publishing, choose a calendar under{" "}
-                <strong>Publish a calendar</strong> and copy the ICS link. Anyone with that link can
-                read the published details.
+                <strong>Publish a calendar</strong> and copy the ICS link. Anyone with that link
+                can read the published details.
               </li>
             </ol>
           )}
@@ -456,7 +471,10 @@ function FeedDialog({ provider }: { provider: Provider }) {
                 : "Checking feed access…"}
             </p>
           )}
-          <button className="text-link" onClick={() => open({ type: "import", source: provider })}>
+          <button
+            className="text-link"
+            onClick={() => open({ type: "import", source: provider })}
+          >
             <Upload size={17} />
             {w2w ? "Import a VCAL or .ics file instead" : "Import an .ics file instead"}
           </button>
@@ -532,8 +550,8 @@ function ImportCalendar({ source }: { source: Source }) {
       }
     >
       <p className="hint">
-        One-time import for December 2026 through January 2028. Reimport an updated file to pick up
-        changes with matching event IDs.
+        One-time import for December 2026 through January 2028. Reimport an updated file to pick
+        up changes with matching event IDs.
       </p>
       <label>
         Source
@@ -641,7 +659,12 @@ function InstallDialog() {
         <>
           <div className="qr-block">
             {qr && (
-              <img src={qr} width={144} height={144} alt="Scan to open this private Daymark site" />
+              <img
+                src={qr}
+                width={144}
+                height={144}
+                alt="Scan to open this private Daymark site"
+              />
             )}
             <div>
               <h3>Scan on your phone or iPad</h3>
@@ -683,19 +706,20 @@ function InstallDialog() {
       <div className="how-to">
         <strong>Windows PC</strong>
         <p>
-          Open in Edge or Chrome and choose the install option in the browser menu, or bookmark this
-          link.
+          Open in Edge or Chrome and choose the install option in the browser menu, or bookmark
+          this link.
         </p>
       </div>
       <p className="hint">
-        Enable alerts on each device separately. A local copy of your plan stays in the browser. Use
-        a private device.
+        Enable alerts on each device separately. A local copy of your plan stays in the browser.
+        Use a private device.
       </p>
     </Dialog>
   );
 }
 function ExportCalendar() {
   const { close, date, prefs, items, device, now } = usePlanner();
+  const account = useAccount();
   const [mode, setMode] = useState<"Check-ins" | "Schedule" | "Live feeds">("Check-ins");
   const [from, setFrom] = useState(forYear(date)),
     [to, setTo] = useState(addDays(forYear(date), 6));
@@ -708,7 +732,7 @@ function ExportCalendar() {
   const save = () => {
     if (mode === "Check-ins") {
       download(
-        checkInCalendar(start, morning, wrap, plannerLink()),
+        checkInCalendar(start, morning, wrap, account?.signed ? account.home : plannerLink()),
         "Daymark-check-ins-2027.ics",
         "text/calendar;charset=utf-8",
       );
@@ -727,7 +751,9 @@ function ExportCalendar() {
     }
   };
   const invalid =
-    mode === "Schedule" ? !from || !to || from > to || diffDays(to, from) > 365 : !morning && !wrap;
+    mode === "Schedule"
+      ? !from || !to || from > to || diffDays(to, from) > 365
+      : !morning && !wrap;
   return (
     <Dialog
       title="Apple Watch & Calendar"
@@ -833,8 +859,8 @@ function ExportCalendar() {
             <li>Enable Event Alerts and choose the calendar in the Watch app.</li>
           </ol>
           <p className="hint">
-            Daymark edits stay in Daymark. Source feeds refresh on Apple’s schedule. Keep feed links
-            private.
+            Daymark edits stay in Daymark. Source feeds refresh on Apple’s schedule. Keep feed
+            links private.
           </p>
           <a
             className="text-link"
@@ -914,7 +940,9 @@ function AlertDialog() {
     setPending(true);
     try {
       const permission =
-        Notification.permission === "granted" ? "granted" : await Notification.requestPermission();
+        Notification.permission === "granted"
+          ? "granted"
+          : await Notification.requestPermission();
       if (permission !== "granted") {
         setMessage("Alerts need permission on this device.");
         return;
@@ -1000,7 +1028,11 @@ function AlertDialog() {
         </label>
         <label>
           Evening review
-          <input type="time" value={draft.wrap} onChange={(e) => patch({ wrap: e.target.value })} />
+          <input
+            type="time"
+            value={draft.wrap}
+            onChange={(e) => patch({ wrap: e.target.value })}
+          />
         </label>
       </div>
       <p className="hint close-hint">
@@ -1139,12 +1171,21 @@ function ShareDialog() {
   );
 }
 function Backup() {
-  const { entries, store, commit, notify } = usePlanner();
+  const { store, commit } = usePlanner();
+  const [fileAction, setFileAction] = useState<FileAction | null>(null);
   const [toAdd, setToAdd] = useState<Entry[]>([]);
   const [message, setMessage] = useState("");
   const [replace, setReplace] = useState(false);
   const [loading, setLoading] = useState(false);
   const input = useRef<HTMLInputElement>(null);
+  const preview = (data: Entry[]) => {
+    setToAdd(data);
+    setReplace(false);
+    setMessage(
+      data.length +
+        " entries in this backup. Matching entries will be kept unless you choose to replace them.",
+    );
+  };
   const read = async (e: ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
@@ -1152,45 +1193,16 @@ function Backup() {
     setMessage("");
     setLoading(true);
     try {
-      if (file.size > 12000000) throw Error();
+      if (file.size > 18_000_000) throw Error();
       const content = JSON.parse(await file.text());
-      if (
-        content.format !== "daymark-v1" ||
-        !Array.isArray(content.entries) ||
-        content.entries.length > 12000
-      )
-        throw Error();
-      const data = entrySchema.array().parse(content.entries);
-      if (!data.every(validRecord) || new Set(data.map((e) => e.id)).size !== data.length)
-        throw Error();
-      setToAdd(data);
-      setMessage(
-        data.length +
-          " entries in this backup. Matching entries will be kept unless you choose to replace them.",
-      );
+      if (content?.format === encryptedFormat) setFileAction({ kind: "open", file: content });
+      else preview(previewBackup(content));
     } catch {
-      setMessage("Choose a valid Daymark JSON backup under 12 MB.");
+      setMessage("Choose a Daymark JSON backup under 18 MB.");
     } finally {
       setLoading(false);
       if (input.current) input.current.value = "";
     }
-  };
-  const backup = () => {
-    const data = entries.filter((e) => !e.sample);
-    download(
-      JSON.stringify(
-        {
-          format: "daymark-v1",
-          exportedAt: new Date().toISOString(),
-          entries: data,
-        },
-        null,
-        2,
-      ),
-      "Daymark-backup-" + new Date().toISOString().slice(0, 10) + ".json",
-      "application/json",
-    );
-    notify("Backup downloaded. Store it privately.");
   };
   const restore = () => {
     const ops = toAdd.filter((e) => replace || !store.current(e.id)).map(put);
@@ -1208,13 +1220,13 @@ function Backup() {
     <section className="paper preferences">
       <h2>Backup & restore</h2>
       <p className="hint">
-        Keep your JSON file private. It contains your plan and notes, without calendar subscription
-        links or sample data.
+        Backups contain your planner and notes. Sample entries and calendar subscription links are
+        excluded. Store the key separately from an encrypted backup.
       </p>
       <div className="inline wrap">
-        <button className="btn outline" onClick={backup}>
-          <Download size={17} />
-          Download backup
+        <button className="btn primary" onClick={() => setFileAction({ kind: "create" })}>
+          <LockKeyhole size={17} />
+          Encrypt backup
         </button>
         <button className="btn outline" onClick={() => input.current?.click()} disabled={loading}>
           <Upload size={17} />
@@ -1229,6 +1241,12 @@ function Backup() {
           aria-label="Daymark backup"
         />
       </div>
+      <button className="text-link" onClick={() => setFileAction({ kind: "plain" })}>
+        <Download size={16} /> Download unencrypted JSON
+      </button>
+      {fileAction && (
+        <BackupDialog action={fileAction} close={() => setFileAction(null)} preview={preview} />
+      )}
       {message && (
         <p role="status" className="hint">
           {message}
@@ -1396,7 +1414,9 @@ function Preferences() {
               </select>
             </label>
             <p className="hint close-hint">
-              {localApp ? "Your plan uses this time zone." : "Times use this zone across devices."}{" "}
+              {localApp
+                ? "Your plan uses this time zone."
+                : "Times use this zone across devices."}{" "}
               Changing zones keeps existing entries at their written clock time.
             </p>
             <h3>Planning window</h3>
@@ -1420,7 +1440,10 @@ function Preferences() {
             </div>
             <label>
               New event reminders
-              <select value={draft.reminder} onChange={(e) => patch({ reminder: +e.target.value })}>
+              <select
+                value={draft.reminder}
+                onChange={(e) => patch({ reminder: +e.target.value })}
+              >
                 {reminders.map(([k, v]) => (
                   <option value={k} key={k}>
                     {v}
@@ -1464,11 +1487,12 @@ function Preferences() {
           </section>
         </div>
         <div className="stack">
+          <AccountSettings />
           <section className="paper preferences">
             <h2>{localApp ? "Storage & devices" : "Account & devices"}</h2>
             <p className="hint inline">
               <StatusIcon status={status} />
-              {statusLabel(status)}
+              {store.protected ? status : statusLabel(status)}
             </p>
             <button className="pref-link" onClick={() => open({ type: "install" })}>
               <MonitorSmartphone />
@@ -1505,14 +1529,14 @@ function Preferences() {
               </button>
             )}
           </section>
-          {localApp ? (
+          {store.protected ? null : localApp ? (
             <StorageCard />
           ) : (
             <section className="paper preferences">
               <h2>Offline access</h2>
               <p className="hint">
-                Allow this browser to reopen Daymark without a connection. Anyone using this browser
-                could view the saved plan offline. Enable only on your personal devices.
+                Allow this browser to reopen Daymark without a connection. Anyone using this
+                browser could view the saved plan offline. Enable only on your personal devices.
               </p>
               <button className="btn outline" disabled={warming} onClick={toggleOffline}>
                 <Wifi size={16} />
@@ -1667,8 +1691,8 @@ function DesktopDialog() {
       </div>
       {confirm ? (
         <p>
-          Disconnecting stops the desktop from reading and updating this planner. Your records stay
-          here. The wallpaper clock and focus timer will still work.
+          Disconnecting stops the desktop from reading and updating this planner. Your records
+          stay here. The wallpaper clock and focus timer will still work.
         </p>
       ) : (
         <>
@@ -1693,9 +1717,9 @@ function DesktopDialog() {
             </p>
           )}
           <p>
-            The wallpaper shows an agenda, tasks and habits for the day you select. Click Reveal to
-            show titles for 30 seconds. It can mark tasks and habit check-ins complete or reopen
-            them.
+            The wallpaper shows an agenda, tasks and habits for the day you select. Click Reveal
+            to show titles for 30 seconds. It can mark tasks and habit check-ins complete or
+            reopen them.
           </p>
           {linked && (
             <p>
@@ -1704,8 +1728,8 @@ function DesktopDialog() {
             </p>
           )}
           <p className="hint">
-            Anyone at your unlocked desktop can use these controls. Notes, locations, meeting links
-            and calendar feed addresses stay private.
+            Anyone at your unlocked desktop can use these controls. Notes, locations, meeting
+            links and calendar feed addresses stay private.
           </p>
         </>
       )}

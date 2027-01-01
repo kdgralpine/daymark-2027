@@ -64,6 +64,7 @@ const mergeFields = (base: Entry | null, local: Entry | null, remote: Entry | nu
 };
 export { mergeFields };
 export class PlannerStore {
+  protected = false;
   data = empty();
   listeners = new Set<() => void>();
   snapshot: Snapshot = { entries: [], status: "Opening", ready: false, message: "" };

@@ -1,0 +1,20 @@
+{
+  "name": "daymark-account-sync",
+  "version": "1.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test tests/logic.test.mjs tests/vault.test.mjs",
+    "test:emulators": "firebase emulators:exec --only auth,firestore --project demo-daymark-sync --non-interactive \"npm run test:session\"",
+    "test:session": "node --test tests/rules.test.mjs && node ../distribution/build.mjs demo && node tests/browser.mjs",
+    "config": "node scripts/public-config.mjs",
+    "build": "node ../distribution/build.mjs cloud"
+  },
+  "engines": { "node": ">=22.13.0" },
+  "dependencies": { "firebase": "13.5.1" },
+  "overrides": { "glob@>=9 <15.0.14": "15.0.21" },
+  "devDependencies": {
+    "@firebase/rules-unit-testing": "6.0.0",
+    "firebase-tools": "16.0.1"
+  }
+}

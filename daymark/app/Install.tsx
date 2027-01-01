@@ -11,6 +11,7 @@ import {
   Share,
   WifiOff,
 } from "lucide-react";
+import { useAccount } from "./Account";
 import { pagesApp, releases, setupUrl, webHome, windowsApp } from "@/lib/platform";
 import { Dialog, usePlanner } from "./workspace";
 
@@ -83,6 +84,8 @@ function CopyButton({ value, label }: { value: string; label: string }) {
 
 export function InstallGuide() {
   const { close, go, open } = usePlanner();
+  const account = useAccount();
+  const destination = account?.signed ? account.home : webHome;
   const [available, setAvailable] = useState(!!promptEvent);
   const [installed, setInstalled] = useState(pagesApp && standalone());
   const [code, setCode] = useState("");
@@ -98,7 +101,7 @@ export function InstallGuide() {
     window.addEventListener("appinstalled", done);
     void import("qrcode")
       .then((q) =>
-        q.default.toDataURL(webHome, { width: 310, margin: 2, color: { dark: "#104338" } }),
+        q.default.toDataURL(destination, { width: 310, margin: 2, color: { dark: "#104338" } }),
       )
       .then(setCode)
       .catch(() => {});
@@ -106,7 +109,7 @@ export function InstallGuide() {
       window.removeEventListener(eventName, changed);
       window.removeEventListener("appinstalled", done);
     };
-  }, []);
+  }, [destination]);
   const install = async () => {
     const next = promptEvent;
     if (!next) return;
@@ -151,8 +154,8 @@ export function InstallGuide() {
             </p>
           ) : mac ? (
             <p>
-              In Safari on macOS Sonoma or later, choose <b>File → Add to Dock</b> and confirm with{" "}
-              <b>Add</b>. In Chrome, use the install option in the browser menu.
+              In Safari on macOS Sonoma or later, choose <b>File → Add to Dock</b> and confirm
+              with <b>Add</b>. In Chrome, use the install option in the browser menu.
             </p>
           ) : (
             <p>
@@ -178,8 +181,8 @@ export function InstallGuide() {
         <div className="how-to">
           <strong>Prefer the Windows app?</strong>
           <p>
-            Use live calendar feeds and connect Wallpaper Engine with the Windows x64 download. It
-            has its own local planner.
+            Use live calendar feeds and connect Wallpaper Engine with the local planner in the
+            Windows x64 download.
           </p>
           <a className="text-link" href={setupUrl} target="_blank" rel="noreferrer">
             <Download size={16} />
@@ -188,18 +191,23 @@ export function InstallGuide() {
         </div>
       )}
       <div className="qr-block">
-        {code && <img src={code} width={134} height={134} alt="Scan to open the Daymark web app" />}
+        {code && (
+          <img src={code} width={134} height={134} alt="Scan to open the Daymark web app" />
+        )}
         <div>
           <h3>Open on another device</h3>
           <p className="hint">
-            Scan the code or share the app link. Your records stay on this device.
+            {account?.signed
+              ? "Scan the code, then sign in with the same Gmail address. The code contains only the app link."
+              : "Scan the code or share the app link. Your records stay on this device."}
           </p>
-          <CopyButton label="Copy app link" value={webHome} />
+          <CopyButton label="Copy app link" value={destination} />
         </div>
       </div>
       <p className="hint">
-        Each installation has a separate plan. Make a private backup before switching devices,
-        changing browsers or clearing site data. Restore it in Settings on your new device.
+        {account?.signed
+          ? "Use your saved recovery key to unlock the planner. Never send your key in chat or email."
+          : "Each local installation has a separate plan. Make a private backup before switching devices, changing browsers or clearing site data. Restore it in Settings on your new device."}
       </p>
       <button
         className="text-link"
@@ -257,7 +265,7 @@ async function command(action: string): Promise<Desk> {
   return r.json();
 }
 export function WallpaperSetup() {
-  const { close } = usePlanner();
+  const { close, store } = usePlanner();
   const [state, setState] = useState<Desk>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -286,7 +294,7 @@ export function WallpaperSetup() {
       title="Wallpaper Engine"
       actions={
         <>
-          {windowsApp && state?.enabled && (
+          {!store.protected && windowsApp && state?.enabled && (
             <button
               className="text-link danger-text"
               disabled={busy}
@@ -303,7 +311,12 @@ export function WallpaperSetup() {
       }
     >
       <div className="install-art lake-art" aria-hidden="true" />
-      {!windowsApp ? (
+      {store.protected ? (
+        <p>
+          This account stays off the desktop wallpaper. Open the local planner on your Windows PC
+          to manage Wallpaper Engine.
+        </p>
+      ) : !windowsApp ? (
         <>
           <p>
             The interactive wallpaper is included with Daymark for Windows x64. It uses the plan
@@ -354,7 +367,11 @@ export function WallpaperSetup() {
               </div>
             </div>
           ) : (
-            <button className="btn primary" disabled={!state || busy} onClick={() => run("enable")}>
+            <button
+              className="btn primary"
+              disabled={!state || busy}
+              onClick={() => run("enable")}
+            >
               <Monitor size={17} />
               {busy ? "Preparing…" : "Enable wallpaper"}
             </button>

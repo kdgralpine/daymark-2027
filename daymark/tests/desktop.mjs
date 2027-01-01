@@ -1,5 +1,5 @@
 // Offline Worker integration test. The database, identity, provider responses and all keys are local fixtures.
-import { Miniflare } from "miniflare";
+import { Miniflare, convertV4MiniflareOptions } from "miniflare";
 import { build } from "esbuild";
 import { randomBytes } from "node:crypto";
 import fs from "node:fs";
@@ -32,12 +32,14 @@ const bundle = await build({
   ],
 });
 
-const mf = new Miniflare({
-  modules: true,
-  script: bundle.outputFiles[0].text,
-  compatibilityDate: "2025-02-01",
-  d1Databases: ["DB"],
-});
+const mf = new Miniflare(
+  convertV4MiniflareOptions({
+    modules: true,
+    script: bundle.outputFiles[0].text,
+    compatibilityDate: "2025-02-01",
+    d1Databases: ["DB"],
+  }),
+);
 const key = randomBytes(32).toString("hex");
 const endpoint = "http://localhost/api/desktop";
 async function run(data, status = 200, auth = key) {
@@ -64,7 +66,9 @@ try {
     .readdirSync("drizzle")
     .filter((s) => s.endsWith(".sql"))
     .sort()) {
-    for (const sql of fs.readFileSync("drizzle/" + name, "utf8").split("--> statement-breakpoint"))
+    for (const sql of fs
+      .readFileSync("drizzle/" + name, "utf8")
+      .split("--> statement-breakpoint"))
       if (sql.trim()) await db.prepare(sql.trim()).run();
   }
   const date = new Date().toISOString().slice(0, 10);
@@ -144,7 +148,10 @@ try {
   await run({ action: "check", date, done: true, rev: hidden.schedule[0].rev }, 409);
   await run({ action: "check", date, done: true, rev: 4 }, 409);
   await run(
-    { action: "view", date: new Date(Date.parse(date) + 86400000 * 32).toISOString().slice(0, 10) },
+    {
+      action: "view",
+      date: new Date(Date.parse(date) + 86400000 * 32).toISOString().slice(0, 10),
+    },
     400,
   );
   assert.equal((await run({ action: "revoke", code: pair.code }, 200, "web")).state, "off");
