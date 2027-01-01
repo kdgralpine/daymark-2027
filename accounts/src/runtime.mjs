@@ -8,17 +8,16 @@ import {
   initializeAuth,
   reauthenticateWithCredential,
   reauthenticateWithPopup,
-  setPersistence,
+  reauthenticateWithRedirect,
   signInWithCredential,
   signInWithPopup,
   signInWithRedirect,
-  signOut,
 } from "firebase/auth";
 import { initializeFirestore, memoryLocalCache, setLogLevel } from "firebase/firestore";
 import { windowsApp } from "../../daymark/lib/platform";
+import { beginRedirect, finishRedirect, hasRedirect } from "./redirect.mjs";
 
 const config = __DAYMARK_FIREBASE__;
-const redirectMarker = "daymark.google.return";
 let instance;
 const google = () => {
   const provider = new GoogleAuthProvider();
@@ -42,7 +41,7 @@ export function runtime() {
     throw Error("setup");
   setLogLevel("silent");
   const app = initializeApp(config);
-  const returning = !windowsApp && sessionStorage.getItem(redirectMarker) === "1";
+  const returning = !windowsApp && hasRedirect();
   const auth = initializeAuth(app, {
     persistence: returning ? browserSessionPersistence : inMemoryPersistence,
     ...(!windowsApp ? { popupRedirectResolver: browserPopupRedirectResolver } : {}),
@@ -59,28 +58,13 @@ export function runtime() {
       : (user) => reauthenticateWithPopup(user, google()),
     redirect: windowsApp
       ? null
-      : async () => {
-          await signOut(auth);
-          sessionStorage.setItem(redirectMarker, "1");
-          await setPersistence(auth, browserSessionPersistence);
-          try {
-            await signInWithRedirect(auth, google());
-          } catch (error) {
-            sessionStorage.removeItem(redirectMarker);
-            await setPersistence(auth, inMemoryPersistence);
-            throw error;
-          }
-        },
-    returning: returning
-      ? async () => {
-          sessionStorage.removeItem(redirectMarker);
-          try {
-            return await getRedirectResult(auth);
-          } finally {
-            await setPersistence(auth, inMemoryPersistence);
-          }
-        }
-      : null,
+      : (verify) =>
+          beginRedirect(auth, verify, () =>
+            verify
+              ? reauthenticateWithRedirect(verify.user, google())
+              : signInWithRedirect(auth, google()),
+          ),
+    returning: returning ? () => finishRedirect(auth, () => getRedirectResult(auth)) : null,
   };
   return instance;
 }

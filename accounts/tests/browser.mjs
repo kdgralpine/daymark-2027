@@ -253,8 +253,34 @@ try {
   await create(other);
   assert.equal(await other.getByText(title).count(), 0);
   await fits(other);
-  await cleanup(other);
-  log("a different Gmail user gets a separate plan and can delete it");
+  await manage(other);
+  await btn(other, "Sign out").click();
+  await other.evaluate(() => sessionStorage.setItem("demo-blocked", "1"));
+  await btn(other, "Sign in with Google").click();
+  await btn(other, "Continue in this tab").click();
+  await other.getByLabel("Recovery key", { exact: true }).waitFor();
+  await btn(other, "Lost your key? Delete your account").click();
+  await other.getByLabel(/Type DELETE/).fill("DELETE");
+  await btn(other, "Verify with Google and delete").click();
+  await btn(other, "Verify with Google in this tab").click();
+  const confirm = btn(other, "Permanently delete my account");
+  await confirm.waitFor();
+  assert.equal(await confirm.isDisabled(), true);
+  assert.equal(await other.getByLabel(/Type DELETE/).inputValue(), "");
+  assert.equal(
+    await other.evaluate(() =>
+      Object.keys(sessionStorage).some(
+        (k) => k === "daymark.google.return" || /authUser|redirectUser/.test(k),
+      ),
+    ),
+    false,
+  );
+  await other.getByLabel(/Type DELETE/).fill("DELETE");
+  await confirm.click();
+  await other.getByRole("heading", { name: "Account deleted" }).waitFor();
+  log(
+    "same-tab sign-in and lost-key deletion require new confirmation after Google verification",
+  );
   const denied = await device("workspace");
   await btn(denied, "Sign in with Google").click();
   await denied.getByRole("alert").filter({ hasText: "personal @gmail.com" }).waitFor();

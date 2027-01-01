@@ -3,6 +3,7 @@ import { initializeApp } from "firebase/app";
 import {
   initializeAuth,
   inMemoryPersistence,
+  browserSessionPersistence,
   connectAuthEmulator,
   GoogleAuthProvider,
   signInWithCredential,
@@ -15,6 +16,8 @@ import {
   setLogLevel,
 } from "firebase/firestore";
 
+import { beginRedirect, finishRedirect, hasRedirect } from "../src/redirect.mjs";
+
 let instance;
 export function runtime() {
   const native = location.protocol === "daymark:" && location.host === "planner";
@@ -25,7 +28,10 @@ export function runtime() {
     apiKey: "demo-no-real-key",
     authDomain: "localhost",
   });
-  const auth = initializeAuth(app, { persistence: inMemoryPersistence });
+  const returning = !native && hasRedirect();
+  const auth = initializeAuth(app, {
+    persistence: returning ? browserSessionPersistence : inMemoryPersistence,
+  });
   connectAuthEmulator(auth, "http://127.0.0.1:19099", { disableWarnings: true });
   const db = initializeFirestore(app, {
     localCache: memoryLocalCache(),
@@ -45,11 +51,32 @@ export function runtime() {
       }),
     );
   };
+  const popup = (callback) => {
+    if (!native && sessionStorage.getItem("demo-blocked"))
+      throw Object.assign(Error("popup"), { code: "auth/popup-blocked" });
+    return callback();
+  };
   instance = {
     auth,
     db,
-    login: () => signInWithCredential(auth, fake()),
-    fresh: (user) => reauthenticateWithCredential(user, fake()),
+    login: () => popup(() => signInWithCredential(auth, fake())),
+    fresh: (user) => popup(() => reauthenticateWithCredential(user, fake())),
+    redirect: native
+      ? null
+      : (verify) =>
+          beginRedirect(auth, verify, () => {
+            location.reload();
+            return new Promise(() => {});
+          }),
+    returning: returning
+      ? () =>
+          finishRedirect(auth, async () => {
+            await auth.authStateReady();
+            return auth.currentUser
+              ? reauthenticateWithCredential(auth.currentUser, fake())
+              : signInWithCredential(auth, fake());
+          })
+      : null,
   };
   return instance;
 }

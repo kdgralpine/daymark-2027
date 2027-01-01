@@ -196,9 +196,12 @@ function AccessApp({ identity }) {
   const [partial, setPartial] = useState(false);
   const lock = useRef(false);
   const current = useRef({});
+  const verified = useRef(null);
   current.current = { active, connection, preparing };
   const channel = useRef(null);
   const go = (name) => {
+    verified.current = null;
+    offerRedirect(false);
     report("");
     inform("");
     type("");
@@ -213,7 +216,13 @@ function AccessApp({ identity }) {
     try {
       await callback();
     } catch (error) {
-      if (error.code === "auth/popup-blocked" || error.code === "auth/popup-closed-by-user")
+      if (
+        [
+          "auth/popup-blocked",
+          "auth/popup-closed-by-user",
+          "auth/operation-not-supported-in-this-environment",
+        ].includes(error.code)
+      )
         offerRedirect(true);
       report(describeError(error));
     } finally {
@@ -302,7 +311,7 @@ function AccessApp({ identity }) {
     } else start(opened, false);
     if (notice) inform(notice);
   };
-  const access = async (result) => {
+  const access = async (result, verifiedVault) => {
     if (!result) throw Error("auth/popup-closed-by-user");
     const user = await validate(result);
     const remote = documentFor(client, user);
@@ -314,7 +323,21 @@ function AccessApp({ identity }) {
       throw error;
     }
     const account = { user, remote, row };
+    if (verifiedVault !== undefined && verifiedVault !== (row?.vault ?? "")) {
+      await signOut(client.auth);
+      throw Error("replaced");
+    }
     connect(account);
+    if (verifiedVault !== undefined) {
+      // Returning from Google never deletes anything. Require a new, explicit
+      // confirmation bound to this same account and planner generation.
+      go("delete");
+      verified.current = { user, vault: verifiedVault, expires: Date.now() + 4 * 60 * 1000 };
+      inform(
+        "Google verified this account. Nothing has been deleted. Type DELETE again to confirm.",
+      );
+      return;
+    }
     if (!row) {
       go("create");
       return;
@@ -338,7 +361,10 @@ function AccessApp({ identity }) {
     if (client.returning) {
       const resume = client.returning;
       client.returning = null;
-      void act(async () => access(await resume()));
+      void act(async () => {
+        const { result, verifiedVault } = await resume();
+        await access(result, verifiedVault);
+      });
     }
     const unwatch = onAuthStateChanged(client.auth, (user) => {
       const state = current.current;
@@ -393,7 +419,15 @@ function AccessApp({ identity }) {
         report("Finish syncing before deleting your account.");
         return;
       }
-      await validate(await client.fresh(user));
+      const proof = verified.current;
+      verified.current = null;
+      if (
+        !proof ||
+        proof.user !== user ||
+        proof.vault !== (row?.vault ?? "") ||
+        Date.now() >= proof.expires
+      )
+        await validate(await client.fresh(user));
       if (user !== client.auth.currentUser) throw Error("identity");
       if (!partial) {
         if (active) {
@@ -418,6 +452,18 @@ function AccessApp({ identity }) {
         throw Error("partial");
       }
       await end({ forget: true, discard: true, broadcast: true, removed: true });
+    });
+  const verifyInTab = () =>
+    act(async () => {
+      if (active?.hasDraft()) {
+        report("Finish syncing before deleting your account.");
+        return;
+      }
+      type("");
+      await client.redirect({
+        user: connection.user,
+        vault: partial ? "" : (connection.row?.vault ?? ""),
+      });
     });
   const guest = () => go("local");
   const back = () => go(active ? "planner" : connection?.row ? "unlock" : "welcome");
@@ -676,8 +722,20 @@ function AccessApp({ identity }) {
                   className="btn dm-destructive"
                   onClick={erase}
                 >
-                  Verify with Google and delete
+                  {verified.current
+                    ? "Permanently delete my account"
+                    : "Verify with Google and delete"}
                 </button>
+                {fallback && client?.redirect && (
+                  <button
+                    type="button"
+                    className="dm-action"
+                    disabled={busy}
+                    onClick={verifyInTab}
+                  >
+                    Verify with Google in this tab
+                  </button>
+                )}
                 <button
                   className="dm-action"
                   disabled={busy}
