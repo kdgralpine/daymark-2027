@@ -3,7 +3,14 @@ import { createServer } from "node:http";
 import { once } from "node:events";
 import { mkdir, mkdtemp, readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
-import { chromium, _electron } from "../../daymark/node_modules/playwright-core/index.mjs";
+import { AxeBuilder } from "../../daymark/node_modules/@axe-core/playwright/dist/index.mjs";
+import {
+  chromium,
+  _electron,
+  webkit,
+  firefox,
+  devices,
+} from "../../daymark/node_modules/playwright-core/index.mjs";
 
 let desktop, pc;
 const root = new URL("../demo/", import.meta.url);
@@ -44,19 +51,32 @@ const server = createServer(async (req, res) => {
 await mkdir(out, { recursive: true });
 server.listen(18082, "127.0.0.1");
 await once(server, "listening");
-const browser = await chromium.launch({ channel: "chrome", headless: true });
+const engine = process.env.DAYMARK_BROWSER || "chrome";
+assert.ok(["chrome", "webkit", "firefox"].includes(engine), "Invalid browser engine");
+const browser =
+  engine === "webkit"
+    ? await webkit.launch({ headless: true })
+    : engine === "firefox"
+      ? await firefox.launch({ headless: true })
+      : await chromium.launch({ channel: "chrome", headless: true });
+console.log("Browser engine", engine);
 const sample = "daymark-qa-" + crypto.randomUUID().slice(0, 9);
 const errors = [];
 const pages = [];
 const log = (text) => console.log("PASS", text);
 const screenshot = (page, file) =>
   page.screenshot({ path: fileURLToPath(new URL(file + ".png", out)), animations: "disabled" });
-async function device(person = sample, width = 1360, height = 850) {
-  const context = await browser.newContext({
-    viewport: { width, height },
-    locale: "en-US",
-    timezoneId: "America/Chicago",
-  });
+async function device(person = sample, width = 1360, height = 850, shared = null) {
+  const context =
+    shared ??
+    (await browser.newContext({
+      ...(engine === "webkit" && width <= 768
+        ? devices[width < 600 ? "iPhone 15" : "iPad Pro 11"]
+        : {}),
+      viewport: { width, height },
+      locale: "en-US",
+      timezoneId: "America/Chicago",
+    }));
   const page = await context.newPage();
   pages.push(page);
   page.setDefaultTimeout(12000);
@@ -85,6 +105,17 @@ async function fits(page) {
     "horizontal overflow",
   );
 }
+async function checkAccess(page, stage) {
+  if (engine !== "chrome") return;
+  const audit = await new AxeBuilder({ page })
+    .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"])
+    .analyze();
+  const problems = audit.violations.map((issue) => [
+    issue.id,
+    issue.nodes.map((node) => node.target.join(" ")).slice(0, 4),
+  ]);
+  if (problems.length) errors.push("Accessibility " + stage + " " + JSON.stringify(problems));
+}
 const waitPlan = (p) => btn(p, "Manage private account").waitFor();
 async function enter(page, key) {
   await page.getByLabel("Recovery key", { exact: true }).fill(key);
@@ -93,6 +124,7 @@ async function enter(page, key) {
 async function create(page, remember = false) {
   await btn(page, "Sign in with Google").click();
   await btn(page, "Show").waitFor();
+  await checkAccess(page, "create");
   await fits(page);
   await btn(page, "Show").click();
   const code = await page.locator(".dm-key code").textContent();
@@ -118,6 +150,7 @@ async function manage(page) {
 async function cleanup(page) {
   await manage(page);
   await btn(page, "Delete account").click();
+  await checkAccess(page, "delete");
   await page.getByLabel(/Type DELETE/).fill("DELETE");
   await btn(page, "Verify with Google and delete").click();
   await page.getByRole("heading", { name: "Account deleted" }).waitFor();
@@ -131,6 +164,7 @@ try {
   const phone = await device(sample, 390, 844);
   await fits(desk);
   await fits(phone);
+  await checkAccess(desk, "welcome");
   await screenshot(desk, "welcome");
   await screenshot(phone, "welcome-phone");
   log("desktop and iPhone welcome screens");
@@ -141,6 +175,7 @@ try {
   await btn(phone, "Sign in with Google").click();
   await phone.getByLabel("Recovery key", { exact: true }).waitFor();
   await fits(phone);
+  await checkAccess(phone, "unlock");
   await screenshot(phone, "unlock-phone");
   await enter(phone, "DM1-" + "A".repeat(43));
   await phone.getByRole("alert").filter({ hasText: "didn’t open" }).waitFor();
@@ -193,12 +228,14 @@ try {
   const ctx = desk.context();
   await desk.close({ runBeforeUnload: false });
   await ctx.setOffline(false);
-  desk = await ctx.newPage();
-  pages.push(desk);
-  desk.setDefaultTimeout(12000);
-  await desk.addInitScript((person) => sessionStorage.setItem("demo-person", person), sample);
-  await desk.goto(origin);
+  desk = await device(sample, 1360, 850, ctx);
   await btn(desk, "Sign in with Google").click();
+  await btn(desk, "Decide later and sign out").click();
+  await btn(desk, "Sign in with Google").click();
+  await desk.getByLabel("Recovery key", { exact: true }).waitFor();
+  await desk.getByLabel(/Remember my key/).check();
+  await enter(desk, recovery);
+  log("leaving draft recovery forgets the device key without erasing the draft");
   await btn(desk, "Recover edits").click();
   await waitPlan(desk);
   await phone.getByText(interrupted, { exact: true }).first().waitFor();
@@ -227,13 +264,41 @@ try {
   await waitPlan(desk);
   await desk.getByText(title, { exact: true }).first().waitFor();
   log("remembered device still requires Google sign-in");
+  const sibling = await device(sample, 1360, 850, ctx);
+  await btn(sibling, "Sign in with Google").click();
+  await waitPlan(sibling);
+  await sibling.getByText(title, { exact: true }).first().waitFor();
+  const coworker = await device(sample + "shared", 1360, 850, ctx);
+  await create(coworker);
+  assert.equal(await coworker.getByText(title).count(), 0);
+  const independent = "Second user private task";
+  await task(coworker, independent);
+  await coworker.locator(".account .s-Synced").first().waitFor({ state: "attached" });
   await manage(desk);
   await btn(desk, "Sign out and forget key").click();
+  await btn(sibling, "Sign in with Google").waitFor();
+  assert.equal(await sibling.getByText(title).count(), 0);
+  await sibling.close();
+  await coworker.getByText(independent, { exact: true }).first().waitFor();
+  await waitPlan(phone);
+  assert.equal(await phone.getByText(independent).count(), 0);
+  log("sign-out closes the same account in other tabs and leaves a different account open");
+  await cleanup(coworker);
+  await coworker.close();
   await btn(desk, "Sign in with Google").click();
   await desk.getByLabel("Recovery key", { exact: true }).waitFor();
   await enter(desk, recovery);
   await waitPlan(desk);
   log("explicit sign-out removes device key");
+  const afterLogin = "Edit after switching accounts";
+  await phone.locator(".task-stack").getByText(secondTitle, { exact: true }).click();
+  const editor = phone.locator("dialog");
+  await editor.getByLabel("Title", { exact: true }).fill(afterLogin);
+  await btn(editor, "Save changes").click();
+  await phone.getByText(afterLogin, { exact: true }).first().waitFor();
+  await desk.getByText(afterLogin, { exact: true }).first().waitFor();
+  assert.equal(await desk.getByText(independent).count(), 0);
+  log("resuming after sign-out only receives updates for the original account");
   await manage(desk);
   await btn(desk, "Sign out").click();
   await btn(desk, "Use this device only").click();
@@ -247,7 +312,7 @@ try {
   assert.equal(await desk.getByText("Guest-only demo task").count(), 0);
   await desk.getByText(title, { exact: true }).first().waitFor();
   log("guest items remain separate on the same browser");
-  if (process.platform === "win32") {
+  if (process.platform === "win32" && engine === "chrome") {
     const folder = new URL("../../distribution/work/emulator-only/", import.meta.url);
     const profile = await mkdtemp(fileURLToPath(new URL("qa-", folder)));
     desktop = await _electron.launch({
@@ -284,6 +349,20 @@ try {
     assert.equal(guestDb.includes(Buffer.from(nativeTitle)), false);
     log("native Windows and mobile sync in both directions, isolated from guest data");
   }
+  await manage(desk);
+  await btn(desk, "Delete account").click();
+  await desk.getByLabel(/Type DELETE/).fill("DELETE");
+  await desk.evaluate(
+    (person) => sessionStorage.setItem("demo-person", person),
+    sample + "wrong",
+  );
+  await btn(desk, "Verify with Google and delete").click();
+  await desk.getByRole("alert").filter({ hasText: "same Gmail account" }).waitFor();
+  await btn(desk, "Cancel").click();
+  await btn(desk, "Back to planner").first().click();
+  await desk.getByText(title, { exact: true }).first().waitFor();
+  await desk.evaluate((person) => sessionStorage.setItem("demo-person", person), sample);
+  log("wrong Google account cannot confirm deletion");
   await cleanup(desk);
   await btn(phone, "Sign in with Google").waitFor();
   assert.equal(await phone.getByText(title).count(), 0);

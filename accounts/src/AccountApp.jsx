@@ -407,7 +407,7 @@ function AccessApp({ identity }) {
         try {
           await remote.remove(row?.vault);
         } catch (error) {
-          go("unlock");
+          go(row ? "unlock" : "create");
           throw error;
         }
         setPartial(true);
@@ -439,7 +439,8 @@ function AccessApp({ identity }) {
       }
       await end({ forget: true, broadcast: true });
     });
-  const cancel = () => act(() => end());
+  const cancel = () =>
+    act(() => end({ forget: true, broadcast: screen === "drafts" || partial }));
   const manage = screen === "manage";
   return (
     <>

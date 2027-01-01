@@ -47,6 +47,8 @@ npm run test:accounts
 
 The emulator command uses the demo project `demo-daymark-sync` with loopback-only Auth and Firestore. Its rule tests reset the **emulated** database. The synthetic account helper works only on the test origin and is absent from release builds. The browser tests use disposable profiles. On Windows they also build a separate Electron client in `distribution/work/emulator-only` and check bidirectional account sync, separation from the guest planner and account deletion across the two clients. The test for a production-style build uses placeholder project IDs, intercepts all web requests and writes only to `distribution/work/account-check`. It exercises the native bridge when run on Windows.
 
+The default Chrome run includes automated accessibility checks for the sign-in, key setup, unlock and deletion screens. For optional WebKit and Firefox runs, install those engines from `accounts/` with `node ../daymark/node_modules/playwright-core/cli.js install webkit firefox`. Set the `DAYMARK_BROWSER` environment variable to `webkit` or `firefox` and rerun `npm run test:emulators`, once for each engine. WebKit uses phone and tablet device profiles. These synthetic checks cannot validate real Google consent, installed iOS web apps, native Apple devices or production networking.
+
 ## Setting up an independent deployment
 
 1. Create a dedicated [Firebase project](https://firebase.google.com/docs/projects/use-firebase-with-existing-cloud-project) you control. The account app needs Firebase Authentication, Firestore and Hosting. No billing account, Analytics, Cloud Functions or third-party analytics are needed. Review [Spark usage limits](https://firebase.google.com/docs/projects/billing/firebase-pricing-plans). Install the locked dependencies and sign into the Firebase CLI in `accounts/`.
@@ -57,10 +59,13 @@ The emulator command uses the demo project `demo-daymark-sync` with loopback-onl
 
 ```sh
 npx firebase deploy --only firestore:rules,firestore:indexes --project PROJECT_ID
+npm run verify:cloud -- PROJECT_ID EXPECTED_FIRESTORE_LOCATION
 npm run config -- PROJECT_ID WEB_APP_ID
 npm run build
 npx firebase deploy --only hosting --project PROJECT_ID
 ```
+
+The `verify:cloud` command is a read-only review of a dedicated project through the signed-in Firebase CLI. Replace `EXPECTED_FIRESTORE_LOCATION` with the location you chose in step 3. It checks the linked billing account, Analytics, default database, active Firestore rules, built-in login methods, standard providers and allowed sign-in domains against the setup above. It reads configuration only. A review item or an incomplete API response returns a nonzero status. Resolve any differences and confirm settings directly in the console. The command does not review project administrator permissions, OAuth approval, API key restrictions or privacy obligations.
 
 6. Verify production Google login, claims, database isolation using operator-controlled test accounts, fresh recovery on a second device, sign-out and deletion. Confirm redirects, CSP and service worker scope. Check the [API key restrictions](https://firebase.google.com/docs/projects/api-keys) and monitor the project's quotas and authorized administrators. [App Check](https://firebase.google.com/docs/app-check/web/recaptcha-enterprise-provider) is an optional further control that needs its own onboarding, privacy review and testing. This repository does not enable it by default.
 7. From `distribution/`, `npm run release:accounts` builds all three targets. Without a native desktop client ID, Windows opens the isolated account app in the system browser. For integrated Windows sign-in, register a separate Google OAuth Desktop client under the same project, allow its audience in Firebase if required, and set `DAYMARK_DESKTOP_CLIENT_ID` to that public ID before building. Verify the complete flow on the packaged app before distributing. The desktop flow uses the system browser, a temporary loopback authorization-code callback and PKCE. It does not bundle a client secret or add localhost to Firebase's production authorized domains. If the provider requires a secret, use the browser path and keep secrets out of the installer.

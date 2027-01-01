@@ -3,7 +3,6 @@ import {
   enableNetwork,
   doc,
   Bytes,
-  getDocFromServer,
   onSnapshot,
   runTransaction,
   serverTimestamp,
@@ -36,7 +35,12 @@ export function documentFor({ db, auth }, user) {
       active();
       if (!navigator.onLine) throw Error("unavailable");
       await enableNetwork(db);
-      const result = await getDocFromServer(ref);
+      // A fresh server transaction does not reuse a watch stream from a
+      // previous login. Especially important on shared devices and WebKit.
+      const result = await runTransaction(db, async (tx) => {
+        active();
+        return tx.get(ref);
+      });
       active();
       return decode(result);
     },
