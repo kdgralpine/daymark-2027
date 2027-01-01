@@ -22,7 +22,7 @@ import { starter } from "../../daymark/lib/starter";
 import { runtime } from "daymark-runtime";
 import { validate, describeError } from "./identity.mjs";
 import { documentFor } from "./document.mjs";
-import { newRecoveryKey, readKey, vaultId } from "../../daymark/lib/vault.mjs";
+import { newRecoveryKey, readKey, seal, vaultId } from "../../daymark/lib/vault.mjs";
 import { knownKey, forgetKey, rememberKey, startJournal, forgetAccount } from "./journal.mjs";
 import { readPlan } from "./records.mjs";
 import { protectedStore } from "./store.mjs";
@@ -36,6 +36,8 @@ const titles = {
   unlock: "Unlock your planner",
   drafts: "Interrupted edits",
   manage: "Your account",
+  rekey: "Replace your recovery key?",
+  replace: "Save your new key",
   delete: "Delete your account?",
   leave: "Leave this planner?",
   removed: "Account deleted",
@@ -83,7 +85,8 @@ function Frame({ screen, close, children }) {
   );
 }
 
-function KeySetup({ create, busy, saved, setSaved, enter, cancel }) {
+function KeySetup({ create, replacing = false, busy, saved, setSaved, enter, cancel }) {
+  const [previous, setPrevious] = useState("");
   const [code] = useState(() => (create ? newRecoveryKey() : ""));
   const [input, setInput] = useState("");
   const [visible, show] = useState(false);
@@ -99,26 +102,29 @@ function KeySetup({ create, busy, saved, setSaved, enter, cancel }) {
       setNote("Copy the full key above and store it somewhere private.");
     }
   };
-  const ready = create ? input.trim() === code.slice(-6) : !!input.trim();
+  const ready = create
+    ? input.trim() === code.slice(-6) && (!replacing || !!previous.trim())
+    : !!input.trim();
   return (
     <form
       className="dm-access-stack"
       onSubmit={(event) => {
         event.preventDefault();
-        if (ready && !busy) enter(create ? code : input);
+        if (ready && !busy) enter(create ? code : input, previous);
       }}
       autoComplete="off"
     >
       {create ? (
         <>
           <p>
-            Save this private key in your password manager. You’ll need it to open your planner on
-            another device. Daymark can’t recover a lost key.
+            {replacing
+              ? "Save this new key separately in your password manager. Keep both keys until Daymark confirms the change."
+              : "Save this private key in your password manager. You’ll need it to open your planner on another device. Daymark can’t recover a lost key."}
           </p>
           <div className="dm-key">
             <div>
               <KeyRound size={17} />
-              Recovery key
+              {replacing ? "New recovery key" : "Recovery key"}
             </div>
             <code>{visible ? code : "DM1-••••••••••••••••••••••••"}</code>
             <div>
@@ -157,19 +163,41 @@ function KeySetup({ create, busy, saved, setSaved, enter, cancel }) {
           required
         />
       </label>
-      <label className="dm-check">
-        <input type="checkbox" checked={saved} onChange={(e) => setSaved(e.target.checked)} />
-        <span>
-          Remember my key on this device
-          <small>Only for a device you control. Google sign-in is still required.</small>
-        </span>
-      </label>
+      {replacing ? (
+        <label className="dm-access-input">
+          Current recovery key
+          <input
+            type="password"
+            value={previous}
+            autoCapitalize="none"
+            autoComplete="off"
+            autoCorrect="off"
+            spellCheck={false}
+            maxLength={60}
+            required
+            disabled={busy}
+            onChange={(e) => setPrevious(e.target.value)}
+          />
+        </label>
+      ) : (
+        <label className="dm-check">
+          <input type="checkbox" checked={saved} onChange={(e) => setSaved(e.target.checked)} />
+          <span>
+            Remember my key on this device
+            <small>Only for a device you control. Google sign-in is still required.</small>
+          </span>
+        </label>
+      )}
       <button type="submit" className="btn primary" disabled={!ready || busy}>
-        {create ? "Create private planner" : "Unlock planner"}
+        {replacing
+          ? "Replace key and sign out"
+          : create
+            ? "Create private planner"
+            : "Unlock planner"}
         <ArrowRight size={17} />
       </button>
       <button className="dm-action" type="button" onClick={cancel} disabled={busy}>
-        Use a different account
+        {replacing ? "Cancel" : "Use a different account"}
       </button>
     </form>
   );
@@ -267,7 +295,7 @@ function AccessApp({ identity }) {
   const invalidate = (reason) =>
     void end({
       message: describeError(Error(reason)),
-      forget: reason === "replaced",
+      forget: reason === "replaced" || reason === "session-ended",
       discard: reason === "replaced",
     });
   const start = (params, restore) => {
@@ -311,7 +339,11 @@ function AccessApp({ identity }) {
     } else start(opened, false);
     if (notice) inform(notice);
   };
-  const access = async (result, verifiedVault) => {
+  const openConfirmed = (user, vault, action) => {
+    go(action);
+    verified.current = { action, user, vault, expires: Date.now() + 4 * 60 * 1000 };
+  };
+  const access = async (result, verifiedVault, action) => {
     if (!result) throw Error("auth/popup-closed-by-user");
     const user = await validate(result);
     const remote = documentFor(client, user);
@@ -323,7 +355,10 @@ function AccessApp({ identity }) {
       throw error;
     }
     const account = { user, remote, row };
-    if (verifiedVault !== undefined && verifiedVault !== (row?.vault ?? "")) {
+    if (
+      verifiedVault !== undefined &&
+      (verifiedVault !== (row?.vault ?? "") || (action === "replace" && !row))
+    ) {
       await signOut(client.auth);
       throw Error("replaced");
     }
@@ -331,8 +366,8 @@ function AccessApp({ identity }) {
     if (verifiedVault !== undefined) {
       // Returning from Google never deletes anything. Require a new, explicit
       // confirmation bound to this same account and planner generation.
-      go("delete");
-      verified.current = { user, vault: verifiedVault, expires: Date.now() + 4 * 60 * 1000 };
+      openConfirmed(user, verifiedVault, action);
+      if (action === "replace") return;
       inform(
         "Google verified this account. Nothing has been deleted. Type DELETE again to confirm.",
       );
@@ -362,8 +397,8 @@ function AccessApp({ identity }) {
       const resume = client.returning;
       client.returning = null;
       void act(async () => {
-        const { result, verifiedVault } = await resume();
-        await access(result, verifiedVault);
+        const { result, verifiedVault, action } = await resume();
+        await access(result, verifiedVault, action);
       });
     }
     const unwatch = onAuthStateChanged(client.auth, (user) => {
@@ -411,6 +446,71 @@ function AccessApp({ identity }) {
       }
       await unlock(account, key, saved);
     });
+  const verifyReplacement = () =>
+    act(async () => {
+      const { row, user } = connection;
+      if (active?.hasDraft()) {
+        report("Finish syncing before replacing your recovery key.");
+        return;
+      }
+      await validate(await client.fresh(user));
+      if (user !== client.auth.currentUser) throw Error("identity");
+      openConfirmed(user, row.vault, "replace");
+    });
+  const replaceKey = (code, previous) =>
+    act(async () => {
+      const { user, row, remote } = connection;
+      const proof = verified.current;
+      if (
+        !proof ||
+        proof.action !== "replace" ||
+        proof.user !== user ||
+        proof.vault !== row.vault ||
+        Date.now() >= proof.expires
+      ) {
+        go("rekey");
+        report("That verification expired. Verify with Google again before creating a new key.");
+        return;
+      }
+      if (!navigator.onLine) throw Error("unavailable");
+      const oldKey = await readKey(previous);
+      const key = await readKey(code);
+      // Check the original secret before closing the active view. The
+      // transaction below reads and authenticates the newest copy again.
+      await readPlan(oldKey, user.uid, row);
+      if (active?.hasDraft()) {
+        report("Finish syncing before replacing your recovery key.");
+        return;
+      }
+      if (user !== client.auth.currentUser || verified.current !== proof) throw Error("identity");
+      verified.current = null;
+      const vault = vaultId();
+      try {
+        if (active) {
+          await active.close();
+          activate(null);
+        }
+        await remote.change(row.vault, async (latest) => {
+          const records = await readPlan(oldKey, user.uid, latest);
+          return {
+            replaceKey: true,
+            row: await seal(key, user.uid, vault, latest.revision + 1, Object.values(records)),
+          };
+        });
+      } catch {
+        await end({
+          forget: true,
+          message:
+            "Daymark couldn’t confirm the key change. Keep both keys. Sign in again and try the new key first, then your previous key.",
+        });
+        return;
+      }
+      await end({
+        forget: true,
+        broadcast: true,
+        message: "Recovery key replaced. Sign in again and unlock with your new key.",
+      });
+    });
   const erase = () =>
     act(async () => {
       if (phrase !== "DELETE") return;
@@ -423,6 +523,7 @@ function AccessApp({ identity }) {
       verified.current = null;
       if (
         !proof ||
+        proof.action !== "delete" ||
         proof.user !== user ||
         proof.vault !== (row?.vault ?? "") ||
         Date.now() >= proof.expires
@@ -456,11 +557,12 @@ function AccessApp({ identity }) {
   const verifyInTab = () =>
     act(async () => {
       if (active?.hasDraft()) {
-        report("Finish syncing before deleting your account.");
+        report("Finish syncing before verifying your account.");
         return;
       }
       type("");
       await client.redirect({
+        action: screen === "rekey" ? "replace" : "delete",
         user: connection.user,
         vault: partial ? "" : (connection.row?.vault ?? ""),
       });
@@ -670,6 +772,10 @@ function AccessApp({ identity }) {
                   <LogOut size={17} />
                   Sign out{saved ? " and forget key" : ""}
                 </button>
+                <button className="dm-action" disabled={busy} onClick={() => go("rekey")}>
+                  <KeyRound size={16} />
+                  Replace recovery key
+                </button>
                 <button
                   className="dm-action dm-delete-link"
                   disabled={busy}
@@ -680,6 +786,57 @@ function AccessApp({ identity }) {
                 </button>
               </div>
             </>
+          )}
+          {screen === "rekey" && (
+            <>
+              <p>
+                Your current key and a fresh Google verification let you protect the same planner
+                with a new key. Devices will need the new key to reopen it.
+              </p>
+              <div className="dm-protection">
+                <ShieldCheck size={21} />
+                <div>
+                  <strong>Finish syncing first</strong>
+                  <p>
+                    Check that every device says Synced. Unsynced changes on other devices won’t
+                    transfer. A new key can’t erase old downloads or offline copies.
+                  </p>
+                </div>
+              </div>
+              <div className="dm-access-stack">
+                <button className="btn primary" disabled={busy} onClick={verifyReplacement}>
+                  Verify with Google
+                  <ArrowRight size={17} />
+                </button>
+                {fallback && client?.redirect && (
+                  <button
+                    type="button"
+                    className="dm-action"
+                    disabled={busy}
+                    onClick={verifyInTab}
+                  >
+                    Verify with Google in this tab
+                  </button>
+                )}
+                <button
+                  className="dm-action"
+                  disabled={busy}
+                  onClick={() => go(active ? "manage" : "unlock")}
+                >
+                  Cancel
+                </button>
+              </div>
+            </>
+          )}
+          {screen === "replace" && (
+            <KeySetup
+              key="replace"
+              replacing
+              create
+              busy={busy}
+              enter={replaceKey}
+              cancel={() => go(active ? "manage" : "unlock")}
+            />
           )}
           {screen === "leave" && (
             <>

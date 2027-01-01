@@ -16,7 +16,8 @@ service cloud.firestore {
     }
     function valid(v) {
       return v.keys().hasAll(['version','vault','revision','nonce','sealed','changedAt'])
-        && v.keys().hasOnly(['version','vault','revision','nonce','sealed','changedAt'])
+        && v.keys().hasOnly(['version','vault','revision','nonce','sealed','changedAt','keyChangedAt'])
+        && (!('keyChangedAt' in v) || v.keyChangedAt is timestamp)
         && v.version == 1 && v.version is int
         && v.vault is string && v.vault.matches('^[0-9a-f]{32}$')
         && v.revision is int && v.revision > 0 && v.revision <= 2147483647
@@ -24,17 +25,31 @@ service cloud.firestore {
         && v.sealed is bytes && v.sealed.size() >= 17 && v.sealed.size() <= 921600
         && v.changedAt == request.time;
     }
+    // Firebase auth_time is in whole seconds. After key replacement, deny
+    // older sign-ins even while their ID tokens are otherwise still valid.
+    function currentLogin() {
+      return !('keyChangedAt' in resource.data)
+        || (request.auth.token.auth_time is int
+          && request.auth.token.auth_time * 1000 + 999 >= resource.data.keyChangedAt.toMillis());
+    }
+    function keepOrRotate(v) {
+      return (v.vault == resource.data.vault
+          && v.get('keyChangedAt',null) == resource.data.get('keyChangedAt',null))
+        || (v.vault != resource.data.vault && recent()
+          && 'keyChangedAt' in v && v.keyChangedAt == request.time);
+    }
     // A direct document read is the sole read path. Child paths, queries,
     // guesses at another UID and any unrecognised collection remain denied.
     match /plans/{uid} {
-      allow get: if owns(uid);
+      allow get: if owns(uid) && (resource == null || currentLogin());
       allow create: if owns(uid) && recent() && valid(request.resource.data)
+        && !('keyChangedAt' in request.resource.data)
         && request.resource.data.revision == 1;
-      allow update: if owns(uid) && valid(request.resource.data)
-        && request.resource.data.vault == resource.data.vault
+      allow update: if owns(uid) && currentLogin() && valid(request.resource.data)
+        && keepOrRotate(request.resource.data)
         && request.resource.data.revision == resource.data.revision + 1
         && request.resource.data.nonce != resource.data.nonce;
-      allow delete: if owns(uid) && recent();
+      allow delete: if owns(uid) && currentLogin() && recent();
     }
   }
 }

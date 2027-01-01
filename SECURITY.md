@@ -11,7 +11,7 @@ Describe your Daymark version, platform, what you expected and what you saw. Use
 - Unencrypted JSON backups and calendar exports are readable files. Use **Encrypt backup** and keep the separate file key somewhere safe. Keep them private and remove copies from shared devices. A calendar subscription URL can give access to a calendar. If shared by accident, revoke or replace it at the calendar provider.
 - Keep your personal Google account protected with a passkey or two-step verification. Daymark never asks for a Google password in its own interface.
 - If using an account-enabled version, keep your recovery key in a password manager. The maintainer cannot retrieve it. Sign out to remove the remembered key from that browser or installed app.
-- If you think a device was compromised, secure the Google account, end the affected Google sessions, and remove local copies where possible. If the recovery key may have been disclosed, export your plan from a trusted device, delete the Daymark account, create a new planner with a new key, and restore the backup. Destroy any unwanted exports. Deletion cannot recall copies someone already obtained.
+- If you think a device was compromised, secure the Google account, end the affected Google sessions, and remove local copies where possible. If you believe someone else has your key, open **Account → Replace recovery key** on a trusted, synced device. You’ll need your current key. Save the new one separately, verify the change and sign in again on your other devices. If you lost the key but still have an open plan, save an encrypted backup before signing out. Key replacement can’t remove copies already downloaded or changes still offline on a lost device.
 
 ## Release scope
 

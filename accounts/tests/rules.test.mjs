@@ -116,3 +116,39 @@ test("Creating or deleting needs a fresh Google login, and deletion cannot be un
   await assertFails(setDoc(own, v(4)));
   assert.equal((await getDoc(own)).exists(), false);
 });
+
+test("Only a fresh, explicit key replacement can move the planner to a new generation", async () => {
+  const id = "rotate-test";
+  const start = record(db(id), id);
+  const stale = record(db(id, { auth_time: now() - 600 }), id);
+  const before = record(db(id, { auth_time: now() - 10 }), id);
+  const newVault = "d".repeat(32);
+  const change = () => v(2, { vault: newVault, keyChangedAt: serverTimestamp() });
+  await assertFails(setDoc(start, v(1, { keyChangedAt: serverTimestamp() })));
+  await assertSucceeds(setDoc(start, v()));
+  await assertSucceeds(getDoc(before));
+  await assertFails(setDoc(stale, change()));
+  await assertFails(setDoc(record(db("another-user"), id), change()));
+  await assertFails(setDoc(start, v(2, { keyChangedAt: serverTimestamp() })));
+  await assertFails(
+    setDoc(start, v(2, { vault: newVault, keyChangedAt: Timestamp.fromMillis(1) })),
+  );
+  await assertFails(setDoc(start, v(2, { vault: newVault })));
+  await assertSucceeds(setDoc(start, change()));
+  const current = record(db(id), id);
+  const updated = (await assertSucceeds(getDoc(current))).data();
+  assert.equal(updated.vault, newVault);
+  const edit = () => v(3, { vault: newVault, keyChangedAt: updated.keyChangedAt });
+  await assertFails(getDoc(before));
+  await assertFails(setDoc(before, edit()));
+  await assertFails(
+    setDoc(before, v(3, { vault: "b".repeat(32), keyChangedAt: serverTimestamp() })),
+  );
+  await assertFails(deleteDoc(before));
+  await assertFails(setDoc(current, v(3, { vault: newVault })));
+  await assertFails(
+    setDoc(current, v(3, { vault: newVault, keyChangedAt: Timestamp.fromMillis(1) })),
+  );
+  await assertSucceeds(setDoc(current, edit()));
+  await assertSucceeds(deleteDoc(current));
+});

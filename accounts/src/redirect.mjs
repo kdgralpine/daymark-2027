@@ -15,7 +15,7 @@ export async function beginRedirect(auth, verify, start) {
   if (verify && auth.currentUser !== verify.user) throw Error("identity");
   if (!verify) await signOut(auth);
   const request = verify
-    ? { uid: verify.user.uid, vault: verify.vault, started: Date.now() }
+    ? { uid: verify.user.uid, action: verify.action, vault: verify.vault, started: Date.now() }
     : null;
   sessionStorage.setItem(marker, JSON.stringify(request));
   try {
@@ -36,6 +36,8 @@ export function checkReturn(request, result, currentUser, now = Date.now()) {
     !request ||
     result.operationType !== OperationType.REAUTHENTICATE ||
     result.user.uid !== request.uid ||
+    !["delete", "replace"].includes(request.action) ||
+    (request.action === "replace" && !request.vault) ||
     typeof request.vault !== "string" ||
     (request.vault !== "" && !/^[0-9a-f]{32}$/.test(request.vault)) ||
     !Number.isSafeInteger(request.started) ||
@@ -43,7 +45,7 @@ export function checkReturn(request, result, currentUser, now = Date.now()) {
     now - request.started > 5 * 60 * 1000
   )
     throw Error("identity");
-  return { result, verifiedVault: request.vault };
+  return { result, action: request.action, verifiedVault: request.vault };
 }
 
 export async function finishRedirect(auth, resume) {

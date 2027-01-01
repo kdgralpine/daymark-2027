@@ -5,7 +5,7 @@ import { checkReturn } from "../src/redirect.mjs";
 
 const now = 1_800_000_000_000;
 const user = { uid: "first" };
-const request = { uid: user.uid, vault: "e".repeat(32), started: now - 3000 };
+const request = { uid: user.uid, action: "delete", vault: "e".repeat(32), started: now - 3000 };
 const result = { user, operationType: OperationType.REAUTHENTICATE };
 const login = { user, operationType: OperationType.SIGN_IN };
 test("An ordinary sign-in never authorizes a deletion confirmation", () => {
@@ -17,7 +17,13 @@ test("An ordinary sign-in never authorizes a deletion confirmation", () => {
 test("Only a recent matching reauthentication can reopen the final confirmation", () => {
   assert.equal(checkReturn(request, result, user, now).verifiedVault, request.vault);
   assert.equal(checkReturn({ ...request, vault: "" }, result, user, now).verifiedVault, "");
+  assert.equal(
+    checkReturn({ ...request, action: "replace" }, result, user, now).action,
+    "replace",
+  );
   for (const fields of [
+    { action: "other" },
+    { action: "replace", vault: "" },
     { uid: "someone-else" },
     { vault: 1 },
     { vault: "invalid" },

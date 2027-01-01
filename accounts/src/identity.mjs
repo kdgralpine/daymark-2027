@@ -40,7 +40,9 @@ export function describeError(error) {
     case "identity":
       return "Choose the same Gmail account to continue.";
     case "replaced":
-      return "This planner was deleted or replaced on another device. Sign in again to check its status.";
+      return "This planner was deleted or its recovery key changed on another device. Sign in again to continue.";
+    case "session-ended":
+      return "This session ended. Sign in again with Google and use your latest recovery key.";
     case "exists":
       return "Another device finished setup first. Sign in again and use the key you saved there.";
     case "record":

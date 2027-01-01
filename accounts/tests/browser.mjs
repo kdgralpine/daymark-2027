@@ -338,6 +338,60 @@ try {
   assert.equal(await desk.getByText("Guest-only demo task").count(), 0);
   await desk.getByText(title, { exact: true }).first().waitFor();
   log("guest items remain separate on the same browser");
+  await manage(phone);
+  await btn(phone, "Replace recovery key").click();
+  await fits(phone);
+  await checkAccess(phone, "rekey");
+  if (engine === "webkit")
+    await phone.evaluate(() => sessionStorage.setItem("demo-blocked", "1"));
+  await btn(phone, "Verify with Google").click();
+  if (engine === "webkit") {
+    await btn(phone, "Verify with Google in this tab").click();
+    await btn(phone, "Show").waitFor();
+    await phone.evaluate(() => sessionStorage.removeItem("demo-blocked"));
+  }
+  await btn(phone, "Show").waitFor();
+  await fits(phone);
+  await checkAccess(phone, "replace");
+  await btn(phone, "Show").click();
+  const replacement = await phone.locator(".dm-key code").textContent();
+  assert.ok(
+    /^DM1-[a-zA-Z0-9_-]{43}$/.test(replacement) && replacement !== recovery,
+    "invalid replacement",
+  );
+  await btn(phone, "Hide").click();
+  await phone.getByLabel(/last 6/).fill(replacement.slice(-6));
+  const currentSecret = phone.getByLabel("Current recovery key", { exact: true });
+  await currentSecret.fill("DM1-" + "A".repeat(43));
+  await btn(phone, "Replace key and sign out").click();
+  await phone.getByRole("alert").filter({ hasText: "didn’t open" }).waitFor();
+  await waitPlan(desk);
+  const finalEdit = "An edit made just before replacement";
+  await desk.locator(".task-stack").getByText(afterLogin, { exact: true }).click();
+  await desk.locator("dialog").getByLabel("Title", { exact: true }).fill(finalEdit);
+  await btn(desk.locator("dialog"), "Save changes").click();
+  await desk.getByText(finalEdit, { exact: true }).first().waitFor();
+  await desk.locator(".account .s-Synced").first().waitFor({ state: "attached" });
+  await currentSecret.fill(recovery);
+  await btn(phone, "Replace key and sign out").click();
+  await phone.getByText(/Recovery key replaced/).waitFor();
+  await btn(desk, "Sign in with Google").waitFor();
+  assert.equal(await desk.getByText(title).count(), 0);
+  log("wrong current key blocked, correct replacement closes connected clients");
+  for (const screen of [desk, phone]) {
+    await btn(screen, "Sign in with Google").click();
+    await enter(screen, recovery);
+    await screen.getByRole("alert").filter({ hasText: "didn’t open" }).waitFor();
+    await enter(screen, replacement);
+    await waitPlan(screen);
+    await screen.getByText(finalEdit, { exact: true }).first().waitFor();
+    await screen.getByText(title, { exact: true }).first().waitFor();
+  }
+  await phone.locator(".task-stack").getByText(finalEdit, { exact: true }).click();
+  await editor.getByLabel("Title", { exact: true }).fill("First edit under a new key");
+  await btn(editor, "Save changes").click();
+  await desk.getByText("First edit under a new key", { exact: true }).first().waitFor();
+  log("old key rejected, latest edit preserved and subsequent updates synced with new key");
   if (process.platform === "win32" && engine === "chrome") {
     const folder = new URL("../../distribution/work/emulator-only/", import.meta.url);
     const profile = await mkdtemp(fileURLToPath(new URL("qa-", folder)));
@@ -361,7 +415,7 @@ try {
     await pc.evaluate((person) => sessionStorage.setItem("demo-person", person), sample);
     await btn(pc, "Sign in to sync").click();
     await btn(pc, "Sign in with Google").click();
-    await enter(pc, recovery);
+    await enter(pc, replacement);
     await waitPlan(pc);
     await pc.getByText(title, { exact: true }).first().waitFor();
     const nativeTitle = "Windows cross-device item";

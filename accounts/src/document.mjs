@@ -100,12 +100,20 @@ export function documentFor({ db, auth }, user) {
           return await runTransaction(db, async (tx) => {
             active();
             reading = undefined;
-            const current = decode(await tx.get(ref));
+            const snapshot = await tx.get(ref);
+            const current = decode(snapshot);
             if (!current || current.vault !== vault) throw Error("replaced");
             reading = current.revision;
             const result = await build(current);
             active();
-            tx.set(ref, encode(result.row));
+            const value = encode(result.row);
+            if (value.vault !== current.vault) {
+              if (!result.replaceKey) throw Error("metadata");
+              value.keyChangedAt = serverTimestamp();
+            } else if (snapshot.data().keyChangedAt) {
+              value.keyChangedAt = snapshot.data().keyChangedAt;
+            }
+            tx.set(ref, value);
             return result;
           });
         } catch (error) {

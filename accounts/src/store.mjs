@@ -78,7 +78,7 @@ export function protectedStore({ remote, key, row, records, journal, invalid, re
       ["permission-denied", "unauthenticated"].includes(error.code)
     ) {
       paused = true;
-      invalid(error.message === "replaced" ? "replaced" : "identity");
+      invalid(error.message === "replaced" ? "replaced" : "session-ended");
       return;
     }
     if (["metadata", "unlock", "record"].includes(error.message)) {
